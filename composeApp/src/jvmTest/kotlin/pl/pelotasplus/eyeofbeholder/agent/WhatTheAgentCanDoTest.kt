@@ -69,6 +69,22 @@ class WhatTheAgentCanDoTest {
         field.until("a turn to the west") { field.told.facing == Direction.WEST }
     }
 
+    /**
+     * A swung arm takes a while to come back, and until it has, using that
+     * hand does nothing; the front rank, sword and shield each, has nothing
+     * else to swing with. Both are told rather than answered as done.
+     */
+    @Test
+    fun `a hand still recovering from a swing is refused`() = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        field.agentTime.takeOver()
+
+        assertNull(field.viewModel.act(AgentAction.FrontRankStrikes))
+        field.agentTime.advance(100)
+        assertEquals("Not done: that hand is still recovering.", field.viewModel.act(AgentAction.UseHand(champion = 0, hand = 0)))
+        assertEquals("Not done: no hand in the front rank can swing yet.", field.viewModel.act(AgentAction.FrontRankStrikes))
+    }
+
     /** Laurann holds her spellbook in her lower hand; using it opens it, and the way out shuts it. */
     @Test
     fun `using a hand that holds a book opens it`() = runBlocking {

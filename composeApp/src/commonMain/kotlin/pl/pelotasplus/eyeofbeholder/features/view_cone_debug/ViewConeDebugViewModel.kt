@@ -473,7 +473,30 @@ class ViewConeDebugViewModel(
         // monster a matter of timing rather than of holding a key down.
         if (event.isAStep && stepStillRunning > 0) return "the last step is still being taken"
 
+        // A hand coming back to rest does nothing at all when used, whatever
+        // it holds. The front rank's strike is nothing when no hand of theirs
+        // could swing: a shield never does, so a rank of sword and shield is
+        // done for as soon as both swords have gone.
+        val world = _state.value.game
+        if (event is Event.UsedWhatIsAt && sheetOnShow == null) {
+            val hand = handAt(event.x, event.y)
+            if (hand != null && world.isRecovering(hand.champion, hand.holds.slot)) return "that hand is still recovering"
+        }
+        if (event == Event.FrontRankStrikes && world.champions.indices.map(::PartySlot).none { whose ->
+                whose.inTheFrontRank && (0 until CarrySlot.HANDS).any { couldSwing(world, whose, CarrySlot(it)) }
+            }
+        ) {
+            return "no hand in the front rank can swing yet"
+        }
+
         return null
+    }
+
+    private fun couldSwing(world: GameState, whose: PartySlot, hand: CarrySlot): Boolean {
+        val champion = world.championIn(whose) ?: return false
+        if (!champion.canAct || world.isRecovering(whose, hand)) return false
+        val held = world.item(champion.holding(hand)) ?: return true
+        return itemTypes?.isSwungByHand(held) != false
     }
 
     /** The last play field drawn, which is what an agent is shown as the screen. */
