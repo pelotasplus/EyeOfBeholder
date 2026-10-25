@@ -48,6 +48,15 @@ class WhatTheAgentIsToldTest {
         assertTrue(told.inSight.none { it.ahead > 1 }, "it was told what is behind the wall")
     }
 
+    /** `level1-door`: a shut door fills the view, and nothing beyond it is told. */
+    @Test
+    fun `nothing behind a shut door is told`() {
+        val told = toldAt("LEVEL1.INF", Location(9, 13), Direction.WEST)
+
+        assertTrue(told.inSight.single { it.ahead == 1 && it.across == 0 }.near!!.startsWith("shut door"))
+        assertTrue(told.inSight.none { it.ahead > 1 }, "it was told what is behind the door: ${told.inSight}")
+    }
+
     /** The quick start party as the panel shows them: who is in each hand, what they could cast. */
     @Test
     fun `the party is told as the panel shows them`() {

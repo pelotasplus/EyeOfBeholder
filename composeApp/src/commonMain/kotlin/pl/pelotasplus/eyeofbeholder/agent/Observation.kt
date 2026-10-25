@@ -189,6 +189,10 @@ fun observe(
                 }
             }
         }
+
+        // A door shows its own square, but a shut one is the end of the view:
+        // a half-open one still lets the floor beyond show under it.
+        if (ahead > 0 && near is Maz.WallType.Door && near.isShut) break
     }
 
     return Observation(
