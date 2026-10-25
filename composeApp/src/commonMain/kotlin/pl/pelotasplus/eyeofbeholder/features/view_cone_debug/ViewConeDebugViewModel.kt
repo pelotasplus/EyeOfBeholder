@@ -135,6 +135,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SpellSlot
 import pl.pelotasplus.eyeofbeholder.data.model.script.CreateMonster
 import pl.pelotasplus.eyeofbeholder.agent.Observation
 import pl.pelotasplus.eyeofbeholder.agent.Png
+import pl.pelotasplus.eyeofbeholder.agent.SeenDialogue
 import pl.pelotasplus.eyeofbeholder.data.model.ChampionBox
 import pl.pelotasplus.eyeofbeholder.agent.observe
 import pl.pelotasplus.eyeofbeholder.data.model.tintedAsMagical
@@ -696,6 +697,12 @@ class ViewConeDebugViewModel(
             menu = now.menu,
             book = openBook,
             bookResting = openBook?.whose in restingBooks,
+            dialogue = now.dialog?.scene?.let { shown ->
+                SeenDialogue(
+                    says = shown.lines.map { it.trim() }.filter { it.isNotEmpty() },
+                    buttons = shown.buttons.map { it.label },
+                )
+            },
         )
     }
 

@@ -6,8 +6,10 @@ import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.ThePlayField
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Location
+import pl.pelotasplus.eyeofbeholder.features.view_cone_debug.ViewConeDebugViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -55,5 +57,19 @@ class WhatTheAgentIsToldTest {
         assertEquals(4, told.party.size)
         assertEquals(listOf("+1 Dagger", "Spellbook"), laurann.hands)
         assertEquals(listOf("Turn undead"), told.party.single { it.name == "WOLFSPIRIT" }.spells)
+    }
+
+    /** The old woman in the forest, as the screen shows her: her greeting, and three buttons. */
+    @Test
+    fun `a dialogue is told with its words and buttons`() = runBlocking {
+        val field = ThePlayField()
+        field.opened("LEVEL4.INF", Location(18, 10), Direction.EAST)
+        field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+        field.viewModel.onEvent(ViewConeDebugViewModel.Event.MoveForward)
+        field.until("the woman to ask") { field.viewModel.state.value.dialog?.scene?.buttons?.isNotEmpty() == true }
+
+        val dialogue = assertNotNull(field.viewModel.observation()?.dialogue)
+        assertEquals(listOf("INQUIRE", "ATTACK", "LEAVE"), dialogue.buttons)
+        assertTrue(dialogue.says.joinToString(" ").contains("old, haggard woman", ignoreCase = true), "said ${dialogue.says}")
     }
 }

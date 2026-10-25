@@ -42,7 +42,15 @@ data class Observation(
     val messages: List<String>,
     val menu: SeenMenu?,
     val book: SeenBook? = null,
+    val dialogue: SeenDialogue? = null,
 )
+
+/**
+ * A dialogue on the screen: the words in its box and its buttons, numbered
+ * as `answer` takes them. No buttons is a speech the game moves on from alone.
+ */
+@Serializable
+data class SeenDialogue(val says: List<String>, val buttons: List<String>)
 
 /**
  * The book open over the compass: whose, which tab, the six lines as shown
@@ -124,6 +132,7 @@ fun observe(
     menu: CampMenu?,
     book: SpellBook? = null,
     bookResting: Boolean = false,
+    dialogue: SeenDialogue? = null,
 ): Observation {
     val facing = world.party.facing
     fun squareAt(across: Int, ahead: Int): Location {
@@ -208,6 +217,7 @@ fun observe(
                 resting = bookResting,
             )
         },
+        dialogue = dialogue,
     )
 }
 
