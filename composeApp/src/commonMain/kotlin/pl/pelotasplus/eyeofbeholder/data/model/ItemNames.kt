@@ -312,6 +312,8 @@ object SpellMessages {
 
     fun expires(whose: String, spell: String) = "$whose's $spell spell expires."
 
+    fun alreadyArmoured(whose: String) = "$whose already has an armor class better than AC 6."
+
     /**
      * What is said when a casting cannot happen where it was aimed — a wall
      * of force with nowhere to stand. The game's own line, and it is the

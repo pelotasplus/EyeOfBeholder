@@ -151,6 +151,12 @@ data class GameState(
     val showingDamage: List<DamageShown> = emptyList(),
 
     /**
+     * Armor spells a blow has worn through since anybody was told. A blow can
+     * land anywhere a champion is hurt, and the telling is the view's.
+     */
+    val armourWornThrough: List<RunningSpell> = emptyList(),
+
+    /**
      * The champions something is still holding, and how much longer for.
      *
      * Only what lets go by itself is here. Venom and stone are on no clock —
@@ -1739,6 +1745,8 @@ data class GameState(
         val left = (who.hitPoints.current - by.points)
             .coerceAtLeast(Champion.BEYOND_RAISING)
 
+        val (warded, wornThrough) = running.wornBy(whose, by.points)
+
         return copy(
             champions = champions.toMutableList().also {
                 it[whose.index] = who.copy(hitPoints = who.hitPoints.copy(current = left))
@@ -1747,8 +1755,23 @@ data class GameState(
             // rather than the two added up.
             showingDamage = showingDamage.filterNot { it.whose == whose } +
                 DamageShown(whose, by, DamageShown.WHILE_IT_SHOWS.value),
+            running = warded,
+            armourWornThrough = armourWornThrough + listOfNotNull(wornThrough),
         )
     }
+
+    /**
+     * [whose]'s armour class as a blow meets it: what they wear, or what the
+     * armor spell gives them where that is better.
+     */
+    fun armourClassOf(whose: PartySlot): ArmorClass? {
+        val champion = championIn(whose) ?: return null
+        if (!running.armoured(whose)) return champion.armorClass
+        return ArmorClass(minOf(champion.armorClass.value, ArmourSpell.armourClassFor(champion).value))
+    }
+
+    /** The armor spells worn through, with nobody told yet. */
+    fun armourWornThroughTold(): GameState = copy(armourWornThrough = emptyList())
 
     /**
      * The world with a blow put up on the portraits without anybody losing
@@ -2167,7 +2190,8 @@ data class GameState(
         dice: Dice = Dice.random,
     ): GameState? {
         val lent = spell.lends?.let { dice.roll(it.times, it.pips, it.base) } ?: 0
-        val begun = running.begun(spell, by, casterLevel, on = whom, lent = lent) ?: return null
+        val ward = if (spell.armoursThem) ArmourSpell.wardFor(casterLevel) else 0
+        val begun = running.begun(spell, by, casterLevel, on = whom, lent = lent, ward = ward) ?: return null
 
         return copy(running = begun)
             .let { if (lent == 0) it else it.hitPointsLentTo(whom, lent) }

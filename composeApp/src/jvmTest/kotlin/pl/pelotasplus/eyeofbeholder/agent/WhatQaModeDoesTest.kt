@@ -64,13 +64,14 @@ class WhatQaModeDoesTest {
         val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
         val before = Diagnostics.since(0).lastOrNull()?.number ?: 0
 
-        assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "armor", ready = true)))
+        assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "shield", ready = true)))
         assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
         field.until("the book") { field.viewModel.observation()?.book != null }
-        assertEquals("Armor", field.viewModel.observation()?.book?.lines?.first())
+        val line = field.viewModel.observation()?.book?.lines?.indexOf("Shield") ?: -1
+        assertTrue(line >= 0, "the shield is not in the book")
 
-        assertNull(field.viewModel.act(AgentAction.BookLine(0)))
-        field.until("the note") { Diagnostics.since(before).any { "armor" in it.said } }
+        assertNull(field.viewModel.act(AgentAction.BookLine(line)))
+        field.until("the note") { Diagnostics.since(before).any { "shield" in it.said } }
     }
 
     @Test

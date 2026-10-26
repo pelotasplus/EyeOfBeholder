@@ -98,6 +98,12 @@ data class RunningSpell(
 
     /** The hand it has charged, for a spell that charges one — see [ChargedHand]. */
     val charged: ChargedHand? = null,
+
+    /**
+     * How much more harm it can take, for the armor spell: what reaches its
+     * champion comes off this, and it ends on nothing — see [ArmourSpell].
+     */
+    val wardLeft: Int = 0,
 )
 
 /**
@@ -188,6 +194,7 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
         on: PartySlot? = null,
         lent: Int = 0,
         charged: ChargedHand? = null,
+        ward: Int = 0,
     ): SpellsRunning? {
         if (on == null && isRunning(spell)) return null
         if (on != null && isOn(spell, on)) return null
@@ -206,8 +213,23 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
                 on = on,
                 lent = lent,
                 charged = charged,
+                wardLeft = ward,
             )
         )
+    }
+
+    /** Whether the armor spell is on [whom]. */
+    fun armoured(whom: PartySlot): Boolean = all.any { it.on == whom && it.spell.armoursThem }
+
+    /**
+     * What is left once [harm] has reached [whom], and the armor spell it
+     * wore through, if it did.
+     */
+    fun wornBy(whom: PartySlot, harm: Int): Pair<SpellsRunning, RunningSpell?> {
+        val ward = all.firstOrNull { it.on == whom && it.spell.armoursThem } ?: return this to null
+        val left = ward.wardLeft - harm
+        if (left > 0) return SpellsRunning(all.map { if (it == ward) it.copy(wardLeft = left) else it }) to null
+        return SpellsRunning(all - ward) to ward
     }
 
     /** The charge on [whose]'s [hand], if a spell has charged it. */

@@ -52,7 +52,7 @@ private fun Champion.worn(slot: CarrySlot, items: List<Item>): Item? =
  * champion easier to hit and quick makes them harder, and most of the range
  * in between is worth nothing at all.
  */
-private fun dexterityIsWorth(dexterity: Int): Int =
+internal fun dexterityIsWorth(dexterity: Int): Int =
     DEXTERITY.getOrElse(dexterity) { if (dexterity < 0) DEXTERITY.first() else DEXTERITY.last() }
 
 private val DEXTERITY = listOf(

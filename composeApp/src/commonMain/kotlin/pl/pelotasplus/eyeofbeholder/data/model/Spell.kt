@@ -172,6 +172,12 @@ enum class Spell(
     /** Whether it frightens off everything on the square ahead — see [Frightening]. */
     val frightensWhatIsAhead: Boolean = false,
 
+    /** Whether it burns everything on the square ahead — see [BurningHands]. */
+    val burnsWhatIsAhead: Boolean = false,
+
+    /** Whether it stands in for armour until it is worn through — see [ArmourSpell]. */
+    val armoursThem: Boolean = false,
+
     /**
      * What a hand it charges strikes for, before its caster's level is added
      * — see [ChargedHand]. Casting it wants the caster's other hand empty,
@@ -182,8 +188,15 @@ enum class Spell(
     /** What it does to the creature ahead it is laid on or loosed at — see [Wounds]. */
     val wounds: Wounding? = null,
 ) {
-    ARMOUR(1, "armor", TrackIndex(92)),
-    BURNING_HANDS(2, "burning hands", TrackIndex(87)),
+    ARMOUR(
+        1,
+        "armor",
+        TrackIndex(92),
+        lasts = HowLongASpellRuns.UntilSomethingBreaksIt,
+        settlesOn = SettlesOn.WHOEVER_IS_POINTED_AT,
+        armoursThem = true,
+    ),
+    BURNING_HANDS(2, "burning hands", TrackIndex(87), burnsWhatIsAhead = true),
     DETECT_MAGIC(
         3,
         "detect magic",

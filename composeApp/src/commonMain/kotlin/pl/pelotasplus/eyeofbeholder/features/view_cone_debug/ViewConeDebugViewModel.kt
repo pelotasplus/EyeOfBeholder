@@ -43,7 +43,9 @@ import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueText
 import pl.pelotasplus.eyeofbeholder.data.model.DamageShown
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.ArmourSpell
 import pl.pelotasplus.eyeofbeholder.data.model.Blow
+import pl.pelotasplus.eyeofbeholder.data.model.BurningHands
 import pl.pelotasplus.eyeofbeholder.data.model.AConeOfCold
 import pl.pelotasplus.eyeofbeholder.data.model.AWallOfForce
 import pl.pelotasplus.eyeofbeholder.data.model.Disintegration
@@ -604,7 +606,7 @@ class ViewConeDebugViewModel(
                     levels = champion.levels.map { it.level },
                     hitPoints = "${champion.hitPoints.current}/${champion.hitPoints.max}",
                     food = champion.food.value,
-                    armorClass = champion.armorClass.value,
+                    armorClass = (world.armourClassOf(PartySlot(slot)) ?: champion.armorClass).value,
                     carrying = champion.carrying.mapNotNull { world.item(it) }
                         .map { itemNames?.of(it, itemTypes, evenIfUnknown = true) ?: "item of type ${it.type}" },
                 )
@@ -3474,6 +3476,19 @@ class ViewConeDebugViewModel(
         keepTheFightGoing()
     }
 
+    // The flames themselves are not drawn yet: their shapes are not among
+    // the files read so far.
+    private fun burnWhatIsAhead(casterLevel: Int) {
+        val inf = _state.value.inf ?: return
+        val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return
+        val burning = BurningHands(kinds = sublevel.monsters, level = levelNumber(inf.name))
+
+        _state.update { it.copy(game = burning.castBy(it.game, casterLevel).world) }
+        renderViewPort()
+        letTheFlashFade()
+        keepTheFightGoing()
+    }
+
     /** The square the party are looking at, which is the only one aimed at. */
     private fun theSquareAhead(): Location =
         _state.value.game.party.facing.oneStepFrom(_state.value.game.party.position)
@@ -3768,6 +3783,20 @@ class ViewConeDebugViewModel(
      * wording is the wording a spell running out gets, because from the
      * party's side it has ended either way.
      */
+    /**
+     * Says so where a blow has worn an armor spell through. Asked on every
+     * draw, since a champion can be hurt from anywhere and every hurt is
+     * drawn.
+     */
+    private fun sayWhatWoreThrough() {
+        val worn = _state.value.game.armourWornThrough
+        if (worn.isEmpty()) return
+        _state.update { it.copy(game = it.game.armourWornThroughTold()) }
+        worn.forEach { over -> sayOf(over.on ?: over.castBy) { SpellMessages.expires(it, over.spell.calledIt) } }
+        viewModelScope.launch { playTrack(WARNING) }
+        drawWords()
+    }
+
     private fun sayWhatGaveThemAway(before: GameState) {
         _state.value.game.hidingsGoneSince(before).forEach { over ->
             sayOf(over.on ?: over.castBy) { SpellMessages.expires(it, over.spell.calledIt) }
@@ -4222,7 +4251,7 @@ class ViewConeDebugViewModel(
 
         return OpenSheet(
             page = sheet.page,
-            champion = champion,
+            champion = champion.copy(armorClass = world.armourClassOf(sheet.slot) ?: champion.armorClass),
             carrying = champion.carrying.map { world.item(it) },
             arrows = world.stackedIn(champion.holding(CarrySlot.QUIVER)),
             charged = CarrySlot.BOTH_HANDS.filter { world.running.chargeOn(sheet.slot, it) != null }.toSet(),
@@ -4584,6 +4613,8 @@ class ViewConeDebugViewModel(
                 turnTheNearestAheadToStone(whose)
             } else if (spell.frightensWhatIsAhead) {
                 frightenWhatIsAhead()
+            } else if (spell.burnsWhatIsAhead) {
+                burnWhatIsAhead(level)
             } else if (spell.wounds != null) {
                 woundWhatIsAhead(whose, spell.wounds)
             } else if (spell.throws == null) {
@@ -4701,6 +4732,18 @@ class ViewConeDebugViewModel(
     private fun settleItOn(waiting: WaitingCasting, whom: PartySlot, pointedAt: Champion) {
         if (!pointedAt.canBeHurt) {
             say(SpellMessages.ofNoUseTo(pointedAt.name))
+            viewModelScope.launch { playTrack(WARNING) }
+            drawWords()
+            return
+        }
+
+        // Unlike the refusals around it this one is cast and spent: the
+        // spell went on, and was simply worth nothing over what they wear.
+        if (waiting.spell.armoursThem && !_state.value.game.running.armoured(whom) && !ArmourSpell.wouldHelp(pointedAt)) {
+            sayOf(waiting.caster) { SpellMessages.casts(it, waiting.spell.calledIt) }
+            spend(waiting.caster, waiting.spell, waiting.from)
+            readOut(waiting.caster, waiting.from)
+            say(SpellMessages.alreadyArmoured(pointedAt.name))
             viewModelScope.launch { playTrack(WARNING) }
             drawWords()
             return
@@ -5520,6 +5563,7 @@ class ViewConeDebugViewModel(
 
     /** Draws the view and waits for it, so a script can hold what it put up. */
     private suspend fun drawViewPort() {
+        sayWhatWoreThrough()
         val inf = _state.value.inf ?: return
         val level = levelNumber(inf.name)
         val wallAt = { at: Location, side: WallSide -> _state.value.game.wall(level, at, side) }
