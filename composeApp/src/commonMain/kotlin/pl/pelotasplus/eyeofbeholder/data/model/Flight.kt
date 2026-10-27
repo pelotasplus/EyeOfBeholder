@@ -666,7 +666,8 @@ private val atEachQuarter = listOf(
             return false
         }
 
-        val bonus = champion.abilities.dexterityToHitBonus + (weapon?.value ?: 0)
+        val bonus = champion.abilities.dexterityToHitBonus + (weapon?.value ?: 0) +
+            world.running.helpStriking(threw.slot)
         val needed = champion.needsToHit(kind?.armorClass ?: 0) - bonus
 
         return dice.roll(1, 20, 0).coerceIn(1, 20) >= needed

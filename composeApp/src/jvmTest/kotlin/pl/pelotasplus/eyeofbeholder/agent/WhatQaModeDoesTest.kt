@@ -66,9 +66,8 @@ class WhatQaModeDoesTest {
 
         assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "shield", ready = true)))
         assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
-        field.until("the book") { field.viewModel.observation()?.book != null }
+        field.until("the shield in the book") { field.viewModel.observation()?.book?.lines?.contains("Shield") == true }
         val line = field.viewModel.observation()?.book?.lines?.indexOf("Shield") ?: -1
-        assertTrue(line >= 0, "the shield is not in the book")
 
         assertNull(field.viewModel.act(AgentAction.BookLine(line)))
         field.until("the note") { Diagnostics.since(before).any { "shield" in it.said } }

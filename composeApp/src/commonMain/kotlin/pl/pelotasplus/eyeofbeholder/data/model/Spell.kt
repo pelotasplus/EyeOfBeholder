@@ -395,7 +395,14 @@ enum class Spell(
     // Thirty-three is the gap the two halves are separated by, and is no
     // spell at all.
 
-    BLESS(34, "bless", TrackIndex(91), sparksOverTheParty = true),
+    BLESS(
+        34,
+        "bless",
+        TrackIndex(91),
+        sparksOverTheParty = true,
+        lasts = SpellLasts(base = 6, perLevel = 0),
+        helpsStriking = 1,
+    ),
     CAUSE_LIGHT_WOUNDS(
         35,
         "cause light wounds",
@@ -442,7 +449,15 @@ enum class Spell(
     ),
     A_CLERICS_DISPEL_MAGIC(44, "dispel magic", TrackIndex(97), throwsSparks = true),
     MAGICAL_VESTMENT(45, "magical vestment", TrackIndex(113)),
-    PRAYER(46, "prayer", TrackIndex(91), sparksOverTheParty = true),
+    PRAYER(
+        46,
+        "prayer",
+        TrackIndex(91),
+        sparksOverTheParty = true,
+        lasts = SpellLasts(base = 0, perLevel = 1),
+        helpsStriking = 1,
+        hindersStriking = 1,
+    ),
     REMOVE_PARALYSIS(47, "remove paralysis", TrackIndex(114), sparksOverTheParty = true),
     CAUSE_SERIOUS_WOUNDS(
         48,
