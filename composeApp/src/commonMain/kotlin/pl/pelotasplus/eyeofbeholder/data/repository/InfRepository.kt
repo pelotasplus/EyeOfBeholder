@@ -413,7 +413,7 @@ class InfRepositoryImpl(
     /** Everything in Block B that comes before the script bytecode. */
     private data class BlockBHeader(
         val offsetBlockC: Int,
-        val groupTurns: GroupTurns,
+        val groupTurns: GroupTurns?,
         val monsterInstances: List<MonsterInstance>,
     )
 
@@ -427,13 +427,18 @@ class InfRepositoryImpl(
         val ec = reader.readU8()
         check(ec == 0xEC || ec == 0xFF) { "Expected 0xEC or 0xFF but got 0x${ec.toHexString()}" }
 
-        if (ec != 0xEC) return BlockBHeader(offsetBlockC, GroupTurns(), emptyList())
+        if (ec != 0xEC) return BlockBHeader(offsetBlockC, null, emptyList())
 
         var groupTurns = GroupTurns()
         while (true) {
             val pair = reader.readU8()
             if (pair == 0xFF) break
-            groupTurns = groupTurns.withPair(pair, Ticks(reader.readU8()))
+            val wait = Ticks(reader.readU8())
+            if (pair < GroupTurns.GROUPS / 2) {
+                groupTurns = groupTurns.withPair(pair, wait)
+            } else {
+                Logger.w(TAG) { "Block B names group pair $pair, and there are only ${GroupTurns.GROUPS / 2}" }
+            }
         }
 
         return BlockBHeader(offsetBlockC, groupTurns, readMonsterData(reader))

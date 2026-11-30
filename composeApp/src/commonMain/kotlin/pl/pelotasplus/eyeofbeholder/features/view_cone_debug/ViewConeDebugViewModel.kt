@@ -1294,6 +1294,7 @@ class ViewConeDebugViewModel(
                                 "  on file:    ${onFile.sorted().joinToString(" ")}"
                             }
                         }
+                    inf.groupTurns?.let { groupTurnsKept = it }
                     scriptRunner = LevelScriptRunner(
                         script = inf.script,
                         level = arrivingAt,
@@ -3528,7 +3529,10 @@ class ViewConeDebugViewModel(
     }
 
     /** The clocks the sublevel the party are standing in keeps. */
-    private fun groupTurns(): GroupTurns = _state.value.inf?.groupTurns ?: GroupTurns()
+    private fun groupTurns(): GroupTurns = groupTurnsKept
+
+    /** A level that names no group delays keeps the ones the last level named. */
+    private var groupTurnsKept = GroupTurns()
 
     private fun timersHere(): List<ScriptTimer> =
         _state.value.inf?.subLevels?.getOrNull(_state.value.subLevel)?.scriptTimers.orEmpty()

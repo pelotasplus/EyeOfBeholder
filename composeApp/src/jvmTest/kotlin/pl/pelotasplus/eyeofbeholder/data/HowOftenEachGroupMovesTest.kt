@@ -16,6 +16,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.VcnRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class HowOftenEachGroupMovesTest {
 
@@ -55,8 +56,14 @@ class HowOftenEachGroupMovesOnTheFloorsTest {
     // groups 2 and 3 wait 0x0F. Dran is made in group 1.
     @Test
     fun `the last floor times its first pair slower and its second faster`() {
-        val turns = load("LEVEL16.INF").groupTurns
+        val turns = load("LEVEL16.INF").groupTurns!!
 
         assertEquals(listOf(25, 25, 15, 15), (0 until GroupTurns.GROUPS).map { turns.of(it).value })
+    }
+
+    // LEVEL10.INF's Block B opens FF: no monsters and no group delays.
+    @Test
+    fun `a floor whose file names no delays keeps the ones it was entered with`() {
+        assertNull(load("LEVEL10.INF").groupTurns)
     }
 }

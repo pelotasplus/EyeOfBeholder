@@ -39,7 +39,8 @@ data class Inf(
     val script: List<Script>,
     val messages: List<String>,
     val monsterInstances: List<MonsterInstance> = emptyList(),
-    val groupTurns: GroupTurns = GroupTurns(),
+    /** Null for a level whose file names no group delays, which keeps the ones it was entered with. */
+    val groupTurns: GroupTurns? = null,
     val triggers: List<Trigger> = emptyList(),
 ) {
     /** null where the script named no message, or named one this level lacks. */
