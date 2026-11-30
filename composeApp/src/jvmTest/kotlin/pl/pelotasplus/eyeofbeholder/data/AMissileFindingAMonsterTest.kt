@@ -206,6 +206,87 @@ class AMissileFindingAMonsterTest {
         )
     }
 
+    /**
+     * A bolt of theirs that comes to rest on the square it was cast from — cast
+     * at the wall in front of them — does nothing to them: it is the floor's
+     * spells that land on a party, and this one is not the floor's.
+     */
+    @Test
+    fun `their own spell coming to rest where it was cast does not land on them`() {
+        val standing = Location(13, 9)
+        val thrown = Spell.LIGHTNING_BOLT.throws ?: error("lightning bolt throws nothing")
+
+        val world = GameState(
+            party = PartyState(standing, Direction.SOUTH),
+            champions = listOf(fighter(), fighter()),
+            inFlight = listOf(
+                Projectile(
+                    what = null,
+                    at = standing,
+                    place = PartySlot(0).standsIn.onASquareFacing(Direction.NORTH),
+                    going = Direction.SOUTH,
+                    squaresLeft = 0,
+                    untilItSteps = 0,
+                    thrownBy = Projectile.Thrower.AChampion(PartySlot(0)),
+                    harm = thrown.dealtBy(9),
+                    spell = thrown.flies,
+                    leaving = true,
+                ),
+            ),
+        )
+
+        val moved = Flight(
+            sublevel = level.subLevels[0],
+            level = 5,
+            kinds = level.subLevels[0].monsters,
+            dice = alwaysTheMost,
+            landing = WhereASpellLands(dice = alwaysTheMost, level = 5),
+        ).onward(world)
+
+        assertEquals(emptyList(), moved.world.inFlight, "the bolt did not come to rest")
+        assertEquals(emptyList(), moved.landed, "their own spell landed on them as the floor's would")
+        assertEquals(world.champions, moved.world.champions, "they were hurt by their own bolt")
+    }
+
+    /** A bolt goes on after a hit, but a party standing under it is struck once a square, not once a tick. */
+    @Test
+    fun `a bolt over the party strikes them once while it stays on their square`() {
+        val standing = Location(13, 9)
+        val thrown = Spell.LIGHTNING_BOLT.throws ?: error("lightning bolt throws nothing")
+        val flight = Flight(
+            sublevel = level.subLevels[0],
+            level = 5,
+            kinds = level.subLevels[0].monsters,
+            dice = alwaysTheMost,
+            landing = WhereASpellLands(dice = alwaysTheMost, level = 5),
+        )
+        val world = GameState(
+            party = PartyState(standing, Direction.NORTH),
+            champions = listOf(fighter(), fighter()),
+            inFlight = listOf(
+                Projectile(
+                    what = null,
+                    at = standing,
+                    place = PartySlot(0).standsIn.onASquareFacing(Direction.NORTH),
+                    going = Direction.NORTH,
+                    squaresLeft = thrown.flies.reach,
+                    thrownBy = Projectile.Thrower.AChampion(PartySlot(0)),
+                    harm = thrown.dealtBy(9),
+                    spell = thrown.flies,
+                    leaving = false,
+                ),
+            ),
+        )
+        assertTrue(thrown.dealtBy(9).carriesOn, "a bolt that stops on a hit proves nothing here")
+
+        // A tick at a time, so it is still over the same quarter for the second look.
+        val first = flight.onward(world, ticks = 1)
+        val second = flight.onward(first.world, ticks = 1)
+
+        assertEquals(1, first.hurt.count { it is Flight.Hurt.AChampion }, "the bolt missed the party it was over")
+        assertEquals(0, second.hurt.count { it is Flight.Hurt.AChampion }, "the bolt struck them again for staying put")
+    }
+
     // --- the fixture ---------------------------------------------------------
 
     /** The party standing on the square their own spell is crossing. */

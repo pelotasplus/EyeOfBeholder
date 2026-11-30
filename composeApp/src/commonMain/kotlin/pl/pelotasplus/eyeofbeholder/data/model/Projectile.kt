@@ -138,6 +138,14 @@ data class Projectile(
      * next one.
      */
     val alreadyTried: Set<MonsterSlot> = emptySet(),
+
+    /**
+     * Whether it has already come through the party on the square it is over
+     * now, for one that goes on after a hit. Like [alreadyTried], once a
+     * square: a party standing under a bolt is struck by it, not by every
+     * turn of the clock it spends there.
+     */
+    val struckTheParty: Boolean = false,
 ) {
     /**
      * What it has left after crossing one more square.

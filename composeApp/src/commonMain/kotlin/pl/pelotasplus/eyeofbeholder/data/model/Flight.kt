@@ -206,10 +206,11 @@ private val atEachQuarter = listOf(
             // What arrives is what somebody else sent. This table is how hard
             // the floor throws, so running it on the party's own spell would
             // hurt them by the depth they are at rather than by anything their
-            // caster did.
+            // caster did — even a spell of theirs that takes either side,
+            // which has already had its say in walking into them.
             val arrived = flying.spell != null &&
                 flying.at == world.party.position &&
-                !sparesThem(flying)
+                flying.thrownBy !is Projectile.Thrower.AChampion
 
             val after = if (arrived && flying.spell != null) {
                 landing?.of(flying.spell, world, flying.place)?.also {
@@ -243,7 +244,7 @@ private val atEachQuarter = listOf(
 
             // Unless it is a bolt, which goes on — see [Harm.carriesOn].
             carried = if (now.harm.carriesOn) {
-                stillGoing += now.copy(alreadyTried = triedHere(carried, now))
+                stillGoing += now.copy(alreadyTried = triedHere(carried, now), struckTheParty = struck(now, met))
                 carried
             } else {
                 cameToRest(carried, now)
@@ -301,7 +302,7 @@ private val atEachQuarter = listOf(
                     }
                 }
 
-                now = now.copy(alreadyTried = triedHere(carried, now))
+                now = now.copy(alreadyTried = triedHere(carried, now), struckTheParty = struck(now, met))
 
                 if (now.squaresLeft <= 0) {
                     carried = cameToRest(carried, now)
@@ -371,6 +372,7 @@ private val atEachQuarter = listOf(
             leaving = false,
             // a new square is a new set of things to be asked about
             alreadyTried = emptySet(),
+            struckTheParty = false,
         )
     }
 
@@ -505,6 +507,9 @@ private val atEachQuarter = listOf(
      * under it: one that was missed is not asked again for standing there, and
      * one that walks up afterwards has not been asked yet.
      */
+    private fun struck(flying: Projectile, met: List<Hurt>): Boolean =
+        flying.struckTheParty || met.any { it is Hurt.AChampion }
+
     private fun triedHere(world: GameState, flying: Projectile): Set<MonsterSlot> =
         flying.alreadyTried + (if (flying.harm.holds != null) onTheSquare(world, flying) else monstersUnder(world, flying))
             .map { it.index }
@@ -523,7 +528,7 @@ private val atEachQuarter = listOf(
      */
     private fun whoTheyWalkedInto(world: GameState, flying: Projectile): List<Hurt> {
         if (flying.at != world.party.position) return emptyList()
-        if (sparesThem(flying)) return emptyList()
+        if (sparesThem(flying) || flying.struckTheParty) return emptyList()
 
         // Being down is not being out of the way. A burst takes everybody in
         // the party, awake or not, and is what finishes off somebody already
