@@ -9,7 +9,9 @@ import pl.pelotasplus.eyeofbeholder.data.model.Dec
 import pl.pelotasplus.eyeofbeholder.data.model.Decoration
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Door
+import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
+import pl.pelotasplus.eyeofbeholder.data.model.Ticks
 import pl.pelotasplus.eyeofbeholder.data.model.Item
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.Trigger
@@ -315,7 +317,7 @@ class InfRepositoryImpl(
             "After reading main level and all sublevels expected to be at offset $offsetBlockB but is at offset ${reader.offset}"
         }
 
-        val (offsetBlockC, monsterInstances) = readBlockBHeader(reader)
+        val (offsetBlockC, groupTurns, monsterInstances) = readBlockBHeader(reader)
 
         val script = readScript(reader)
         script.forEach {
@@ -370,6 +372,7 @@ class InfRepositoryImpl(
             script = script,
             messages = messages,
             monsterInstances = monsterInstances,
+            groupTurns = groupTurns,
             triggers = triggers
         )
     }
@@ -410,10 +413,13 @@ class InfRepositoryImpl(
     /** Everything in Block B that comes before the script bytecode. */
     private data class BlockBHeader(
         val offsetBlockC: Int,
-        val monsterInstances: List<MonsterInstance>
+        val groupTurns: GroupTurns,
+        val monsterInstances: List<MonsterInstance>,
     )
 
     // D6 08 EC 00 23 01 19 FF
+    // offset of Block C, then EC, then (pair, ticks) for each pair of monster
+    // groups the level times itself, closed by FF, then the monsters
     private fun readBlockBHeader(reader: ByteReader): BlockBHeader {
         val offsetBlockC = reader.readU16LE()
         Logger.d(TAG) { "Starting Block B at ${reader.offset}. Block C starts at $offsetBlockC" }
@@ -421,15 +427,16 @@ class InfRepositoryImpl(
         val ec = reader.readU8()
         check(ec == 0xEC || ec == 0xFF) { "Expected 0xEC or 0xFF but got 0x${ec.toHexString()}" }
 
-        val monsterInstances = if (ec == 0xEC) {
-            repeat(5) { reader.readU8() }
+        if (ec != 0xEC) return BlockBHeader(offsetBlockC, GroupTurns(), emptyList())
 
-            readMonsterData(reader)
-        } else {
-            emptyList()
+        var groupTurns = GroupTurns()
+        while (true) {
+            val pair = reader.readU8()
+            if (pair == 0xFF) break
+            groupTurns = groupTurns.withPair(pair, Ticks(reader.readU8()))
         }
 
-        return BlockBHeader(offsetBlockC, monsterInstances)
+        return BlockBHeader(offsetBlockC, groupTurns, readMonsterData(reader))
     }
 
     private fun readScript(reader: ByteReader): List<Script> {

@@ -86,6 +86,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.ViewPlace
 import pl.pelotasplus.eyeofbeholder.data.model.ForcingADoor
 import pl.pelotasplus.eyeofbeholder.data.model.Font
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
@@ -3057,8 +3058,8 @@ class ViewConeDebugViewModel(
      *
      * Three things are wound by it and they are deliberately separate: the
      * party's own step, the frames of a monster's swing, and the turn that
-     * starts one. A monster's turn comes round every
-     * twenty ticks whatever the party do — stepping does not hurry it and
+     * starts one. A monster's turn comes round as often as its level times
+     * its group, whatever the party do — stepping does not hurry it and
      * being hit does not delay it, so a party who dance well are not slowing
      * anything down, only standing somewhere else when the blow falls.
      */
@@ -3137,7 +3138,7 @@ class ViewConeDebugViewModel(
                     untilTheirTurn.indices.filter { group ->
                         untilTheirTurn[group] -= GameState.CLOCK_STEP.value
                         (untilTheirTurn[group] <= 0).also {
-                            if (it) untilTheirTurn[group] = A_MONSTER_TURN.value
+                            if (it) untilTheirTurn[group] = groupTurns().of(group).value
                         }
                     }
                 }
@@ -3520,6 +3521,8 @@ class ViewConeDebugViewModel(
     }
 
     /** The clocks the sublevel the party are standing in keeps. */
+    private fun groupTurns(): GroupTurns = _state.value.inf?.groupTurns ?: GroupTurns()
+
     private fun timersHere(): List<ScriptTimer> =
         _state.value.inf?.subLevels?.getOrNull(_state.value.subLevel)?.scriptTimers.orEmpty()
 
@@ -6446,9 +6449,6 @@ class ViewConeDebugViewModel(
 
         private const val BEING_SWUNG_AT = "the party are being swung at"
         private const val STEP_STILL_RUNNING = "the last step is still being taken"
-
-        /** And how often a monster's group takes a turn. Also transcribed. */
-        private val A_MONSTER_TURN = Ticks(20)
 
         /**
          * The square a floor talks to itself through: a corner of the map

@@ -39,6 +39,7 @@ data class Inf(
     val script: List<Script>,
     val messages: List<String>,
     val monsterInstances: List<MonsterInstance> = emptyList(),
+    val groupTurns: GroupTurns = GroupTurns(),
     val triggers: List<Trigger> = emptyList(),
 ) {
     /** null where the script named no message, or named one this level lacks. */
