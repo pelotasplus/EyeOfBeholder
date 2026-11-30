@@ -193,7 +193,7 @@ class TheMap(private val file: File) {
         )
 
         companion object {
-            fun of(key: String) = key.split(',').let { Square(it[0].toInt(), it[1].toInt()) }
+            fun of(key: String) = key.split(',').let { Square(it[0].trim().toInt(), it[1].trim().toInt()) }
         }
     }
 

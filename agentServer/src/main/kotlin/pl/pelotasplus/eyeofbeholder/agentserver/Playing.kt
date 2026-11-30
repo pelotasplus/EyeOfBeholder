@@ -160,10 +160,14 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      */
     suspend fun dance(mostMs: Long, within: Set<TheMap.Square>? = null, throughDoors: Boolean = false): Outcome {
         val shown = mutableListOf<String>()
-        var spent = 0L
+        val began = ranMs
         var lookedRound = 0
         var strikes = 0
-        while (spent < mostMs) {
+        var ranBefore = -1L
+        while (ranMs - began < mostMs) {
+            // A move the game took no time over must not loop without the game moving on.
+            if (ranMs == ranBefore) wait(POLL)
+            ranBefore = ranMs
             untilFree()
             val now = observe() ?: return Outcome(summary("The game gave no observation", shown), null)
             now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
@@ -193,7 +197,6 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 DanceMove.Strike -> {
                     act(STRIKE)
                     wait(REPORT_SHOWS)
-                    spent += REPORT_SHOWS
                     strikes++
                     observe()?.let { shown += "strike $strikes: " + freshBlows(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
                 }
@@ -201,10 +204,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                     stepWhenFree(move.way)?.let { refused -> return Outcome(summary("The step was refused: $refused", shown), observe()) }
                 }
                 is DanceMove.Turn -> act(turn(move.side))
-                DanceMove.Hold -> {
-                    wait(POLL)
-                    spent += POLL
-                }
+                DanceMove.Hold -> wait(POLL)
             }
         }
         return Outcome(summary("Danced for ${mostMs / 1000} s", shown), observe())
@@ -332,7 +332,10 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             } else {
                 bareFor += STEP_POLL
             }
-            if (waited >= mostMs) return Outcome("Gave up after $waited ms; the floor ahead still shows $floor.", now)
+            if (waited >= mostMs) {
+                val seen = floor?.let { "still shows $it" } ?: "is bare but was never seen covered"
+                return Outcome("Gave up after $waited ms; the floor ahead $seen.", now)
+            }
             wait(STEP_POLL)
             waited += STEP_POLL
         }
@@ -340,7 +343,11 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
     private suspend fun wait(ms: Long) {
         game.ask("wait", buildJsonObject { put("ms", ms) }, within = ms + Games.ANSWER_WITHIN)
+        ranMs += ms
     }
+
+    /** Game time let run through [wait], which is the only time the game runs. */
+    private var ranMs = 0L
 
     /** [action], done as soon as a swing or the last step lets it be. */
     private suspend fun actWhenFree(action: JsonObject): String? {
@@ -359,7 +366,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         while (true) {
             val refused = act(step(side)) ?: return null
             if (waited >= MOST_A_STEP_TAKES || (A_SWING_COMING !in refused && STEP_STILL_GOING !in refused)) return refused
-            game.ask("wait", buildJsonObject { put("ms", POLL) }, within = POLL + Games.ANSWER_WITHIN)
+            wait(POLL)
             waited += POLL
         }
     }
@@ -464,7 +471,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         while (waited < MOST_A_STEP_TAKES) {
             val busy = observe()?.get("busy")?.jsonPrimitive?.content ?: return
             if (busy != STEP_STILL_GOING && busy != A_SWING_COMING) return
-            game.ask("wait", buildJsonObject { put("ms", POLL) }, within = POLL + Games.ANSWER_WITHIN)
+            wait(POLL)
             waited += POLL
         }
     }

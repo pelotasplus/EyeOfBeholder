@@ -104,6 +104,12 @@ class TheMapTest {
     }
 
     @Test
+    fun `a square is read with or without a space after the comma`() {
+        assertEquals(TheMap.Square(27, 3), TheMap.Square.of("27, 3"))
+        assertEquals(TheMap.Square(27, 3), TheMap.Square.of("27,3"))
+    }
+
+    @Test
     fun `a square never seen is not safe to back into`() {
         val map = fresh()
         map.saw(told("""{"level":14,"at":{"x":10,"y":10},"facing":"NORTH","inSight":[{"ahead":0,"across":0}]}"""))
