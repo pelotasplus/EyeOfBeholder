@@ -139,14 +139,14 @@ class WhatABlessAndAPrayerReachTheDiceTest {
         assertEquals(listOf(champion().needsToHit(clericArmorClass) - 1), facesWon(Spell.PRAYER))
     }
 
-    /** Read together they are worth two, each taken off the same roll in turn. */
+    /** Read together they are worth one: the game adds one if any of them is on the party. */
     @Test
-    fun `the two together are worth two faces`() {
+    fun `the two together are worth one face`() {
         val both = world().cast(Spell.BLESS).cast(Spell.PRAYER)
         val needed = champion().needsToHit(clericArmorClass)
 
         assertEquals(
-            listOf(needed - 2, needed - 1),
+            listOf(needed - 1),
             (1..20).filter { face -> !swingLands(world(), face) && swingLands(both, face) },
         )
     }

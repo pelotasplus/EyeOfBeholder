@@ -142,12 +142,12 @@ class WhatABlessAndAPrayerAreWorthTest {
         assertEquals(0, after.running.hindranceStriking(someoneElse))
     }
 
-    /** Cast together they add, since each is taken off the same roll in turn. */
+    /** The game adds one if any of them is on the party, so a second is worth nothing more to striking. */
     @Test
-    fun `the two together are worth two points of striking`() {
+    fun `the two together are worth one point of striking`() {
         val both = assertNotNull(assertNotNull(world().cast(Spell.BLESS)).cast(Spell.PRAYER))
 
-        assertEquals(2, both.running.helpStriking(someoneElse))
+        assertEquals(1, both.running.helpStriking(someoneElse))
         assertEquals(1, both.running.hindranceStriking(someoneElse))
     }
 

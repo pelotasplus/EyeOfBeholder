@@ -458,8 +458,15 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
     /** Whether [whom] is hastened, which halves what a swing costs them. */
     fun hastened(whom: PartySlot): Boolean = over(whom).any { it.spell.hastens }
 
-    /** How much the spells on [whom] add to their own rolls to hit. */
-    fun helpStriking(whom: PartySlot): Int = over(whom).sumOf { it.spell.helpsStriking }
+    /**
+     * How much the spells on [whom] add to their own rolls to hit.
+     *
+     * The best of them and not the sum: the game asks only whether any of
+     * bless, prayer or aid is on them and adds one, so all three together are
+     * worth what one is. Hindering a monster's roll is the other way round —
+     * see [hindranceStriking].
+     */
+    fun helpStriking(whom: PartySlot): Int = over(whom).maxOfOrNull { it.spell.helpsStriking } ?: 0
 
     /** Whether [whom] is carrying lent hit points, which frames their box. */
     fun aided(whom: PartySlot): Boolean = over(whom).any { it.lent > 0 }
