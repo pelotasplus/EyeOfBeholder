@@ -87,4 +87,27 @@ class TheMapTest {
         assertNull(map.floor(4)!!.items["13,6"])
         assertTrue(map.drawn(4).contains('v'), "the party facing south is not drawn")
     }
+
+    /** A pit that has shut looks like any floor, so having once seen it open is what keeps the party off it. */
+    @Test
+    fun `a square once seen with a pit is never safe to back into`() {
+        val map = fresh()
+        map.saw(told("""{"level":14,"at":{"x":30,"y":5},"facing":"WEST","inSight":[{"ahead":0,"across":0},{"ahead":1,"across":0},{"ahead":2,"across":0,"floor":"picture 15"}]}"""))
+        map.saw(told("""{"level":14,"at":{"x":30,"y":5},"facing":"WEST","inSight":[{"ahead":0,"across":0},{"ahead":1,"across":0},{"ahead":2,"across":0}]}"""))
+
+        map.saw(told("""{"level":14,"at":{"x":29,"y":5},"facing":"WEST","inSight":[{"ahead":0,"across":0}]}"""))
+        assertTrue(map.safeBehind(), "a square seen and never seen with a pit was not safe to back into")
+
+        map.saw(told("""{"level":14,"at":{"x":27,"y":5},"facing":"WEST","inSight":[{"ahead":0,"across":0}]}"""))
+        assertTrue(!map.safeBehind(), "the square the pit opened on was taken as safe once it had shut")
+        assertTrue(map.drawn(14).contains('o'), "the pit is not marked on the map")
+    }
+
+    @Test
+    fun `a square never seen is not safe to back into`() {
+        val map = fresh()
+        map.saw(told("""{"level":14,"at":{"x":10,"y":10},"facing":"NORTH","inSight":[{"ahead":0,"across":0}]}"""))
+
+        assertTrue(!map.safeBehind())
+    }
 }

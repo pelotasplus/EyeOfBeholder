@@ -35,18 +35,55 @@ The server's own tools, made of `act`, `wait` and `observe` and nothing
 else, so they can do nothing a player could not. Each ends with the
 observation it stopped on.
 
-- `walk` — moves as a list; stops when one is refused or goes nowhere, a
-  monster comes within two squares, a dialogue or menu comes up, or someone is
-  struck. Says what was seen lying about on the way.
+- `walk` — moves as a list; stops when one is refused or goes nowhere, before
+  a step forward onto a square with something on its floor, when the party
+  change level, a monster comes within two squares, a dialogue or menu comes
+  up, or someone is struck. Says what was seen lying about on the way.
+- `step_when_clear` — one step forward onto a square whose floor comes and
+  goes (a timed pit), taken the moment it is seen bare after being seen open.
 - `fight` — the front rank strikes until nothing stands in front; says what
-  each hand showed (a number is a hit, MISS, CAN'T REACH).
+  each hand showed (a number is a hit, MISS, CAN'T REACH). With `back_off` it
+  strikes and steps back before the swing, and strikes again when the monster
+  follows; it backs only into a square seen and never seen with a pit on it.
+- `dance` — for a caster, breather or gazer, in a room: strikes when it
+  stands in front facing elsewhere, steps out of its line when it turns to
+  the party, steps beside it on its blind side when it waits on a diagonal.
+  Stops when someone is badly hurt or a front-rank champion is held, so the
+  heals and Remove Paralysis come between bouts.
+- `cast` — a spell by name; says "Not cast" when the spell is still ready
+  afterwards (a book rests for a few seconds after every casting).
 - `wait_until` — `free`, `dialogue` or `no_dialogue`.
 - `map` — the floor as drawn from what `observe` told, north up, with what was
-  lying where. It is the party's own paper map, so it is fair; the
-  walkthrough's grid does not line up with the maze and cannot stand in for it.
+  lying where and `o` on every square ever seen with something on its floor.
+  It is the party's own paper map, so it is fair; the walkthrough's grid does
+  not line up with the maze and cannot stand in for it.
 - `checkpoint` / `restore` — a named save through the camp menu, with a copy
   kept beyond the six slots. Map and checkpoints live in `~/.eob-agent/`
   (`EOB_AGENT_HOME` to move it), so a run outlives the session that began it.
+
+## Playing it well
+
+The question a run answers is whether the game can be finished fairly, so a
+lost fight is a reason to think, never to ask for a QA shortcut.
+
+- Near a pit, a trap or a strong monster, one step per decision, with the
+  floor and the monsters ahead read first. A frame can be out of date; decide
+  from `observe`.
+- Never stand in front of a monster that outclasses the party: `fight` with
+  `back_off`, spells from range, and a corridor to retreat along.
+- A caster, a breather or a gazer acts only on a party straight ahead of it.
+  Go into its room, where there is space, and keep circling: strike when it
+  steps adjacent, then step sideways or diagonally out of its line before it
+  turns. A doorway or a corridor holds the party in that line, so never fight
+  one from there.
+- Hold or kill what is coming before it arrives, and only what can reach the
+  party — not one behind a shut door or walking away.
+- Checkpoint where nothing is in sight or provoked and no pit is near. A save
+  mid-fight is a save of a lost fight.
+- When a fight goes wrong, restore, then change the plan before trying again;
+  the same moves give the same result.
+- Something the tools make hard to do carefully is a gap in the tools: fix
+  it in `agentServer/`.
 
 ## QA mode
 

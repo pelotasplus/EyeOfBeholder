@@ -124,11 +124,24 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                     Playing(game, map, home).fight(
                         arguments["rounds"]?.jsonPrimitive?.intOrNull ?: FIGHT_ROUNDS,
                         stand = arguments["stand"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        backOff = arguments["back_off"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    ),
+                )
+                "dance" -> said(
+                    Playing(game, map, home).dance(
+                        (arguments["ms"]?.jsonPrimitive?.long ?: MOST_A_WAIT).coerceIn(0L, MOST_A_WAIT),
+                        within = (arguments["within"] as? JsonArray)?.map { TheMap.Square.of(it.jsonPrimitive.content) }?.toSet(),
+                        throughDoors = arguments["through_doors"]?.jsonPrimitive?.booleanOrNull ?: false,
                     ),
                 )
                 "wait_until" -> said(
                     Playing(game, map, home).waitUntil(
                         arguments["condition"]?.jsonPrimitive?.content ?: "free",
+                        (arguments["ms"]?.jsonPrimitive?.long ?: MOST_A_WAIT).coerceIn(0L, MOST_A_WAIT),
+                    ),
+                )
+                "step_when_clear" -> said(
+                    Playing(game, map, home).stepWhenClear(
                         (arguments["ms"]?.jsonPrimitive?.long ?: MOST_A_WAIT).coerceIn(0L, MOST_A_WAIT),
                     ),
                 )
@@ -367,7 +380,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                 tool(
                     "walk",
                     "Several moves as one call, each done and waited for as act and wait would. Stops early when a move is refused or goes " +
-                        "nowhere, a monster comes within two squares, a dialogue or menu comes up, or someone is struck or badly hurt; says " +
+                        "nowhere, before a step forward onto a square with something on its floor, when the party change level, " +
+                        "a monster comes within two squares, a dialogue or menu comes up, or someone is struck or badly hurt; says " +
                         "what was seen lying about on the way, then the observation it ended on. " +
                         "moves: forward, back, strafe_left, strafe_right, left, right (the last two turn).",
                     properties = buildJsonObject {
@@ -395,6 +409,38 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                             put("type", "boolean")
                             put("description", "Stay in front and trade blows instead of stepping aside. False if not said.")
                         }
+                        putJsonObject("back_off") {
+                            put("type", "boolean")
+                            put(
+                                "description",
+                                "Strike, then step back before the monster swings, and strike again when it follows; for a monster " +
+                                    "that must not be stood in front of. Stops when the square behind is closed or has something on " +
+                                    "its floor. False if not said.",
+                            )
+                        }
+                    },
+                ),
+            )
+            add(
+                tool(
+                    "dance",
+                    "Fight a caster, breather or gazer in the open, never in its line: strike when it stands in front facing " +
+                        "elsewhere, step out of its line when it turns to the party, step beside it on its blind side when it " +
+                        "waits on a diagonal. Ends when nothing is in sight on any side, someone is badly hurt, a front-rank " +
+                        "champion is held, a dialogue comes up, or ms of game time are up (a minute at most). Says what each " +
+                        "strike showed, then the observation it ended on. Needs room: in a corridor there is no square out of line. " +
+                        "Never steps through a doorway unless through_doors is set.",
+                    properties = buildJsonObject {
+                        putJsonObject("ms") { put("type", "integer") }
+                        putJsonObject("within") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "The only squares a step may land on, as \"x,y\" (the room); any square if not said.")
+                        }
+                        putJsonObject("through_doors") {
+                            put("type", "boolean")
+                            put("description", "Allow a step through an open doorway. False if not said.")
+                        }
                     },
                 ),
             )
@@ -405,6 +451,18 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         "(it goes). Gives up after ms, a minute at most. Then the observation it ended on.",
                     properties = buildJsonObject {
                         putJsonObject("condition") { put("type", "string") }
+                        putJsonObject("ms") { put("type", "integer") }
+                    },
+                ),
+            )
+            add(
+                tool(
+                    "step_when_clear",
+                    "One step forward onto a square whose floor comes and goes, such as a pit that opens and shuts: waits until " +
+                        "the square ahead is seen bare right after being seen with something on its floor, then steps at once. " +
+                        "A square bare for three seconds is stepped onto. Gives up after ms, a minute at most. Says whether the " +
+                        "party fell to another level, then the observation it ended on.",
+                    properties = buildJsonObject {
                         putJsonObject("ms") { put("type", "integer") }
                     },
                 ),

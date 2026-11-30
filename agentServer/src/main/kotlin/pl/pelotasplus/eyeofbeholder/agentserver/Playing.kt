@@ -37,12 +37,23 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
             untilFree()
             val before = observe()
+            if (move.lowercase() == "forward") {
+                before?.let(::floorAhead)?.let { floor ->
+                    return Outcome(
+                        said("Stopped after $made of ${moves.size}: the floor ahead shows $floor; step onto it with act, or step_when_clear if it comes and goes."),
+                        before,
+                    )
+                }
+            }
             act(action)?.let { refused -> return Outcome(said("Stopped after $made of ${moves.size}: \"$move\" refused: $refused."), observe()) }
             untilFree()
             val after = observe() ?: return Outcome("The game gave no observation after \"$move\".", null)
             noticed += itemsIn(after)
 
             made++
+            if (before != null && before["level"] != after["level"]) {
+                return Outcome(said("Stopped after $made of ${moves.size}: the party fell or were carried to level ${after["level"]}."), after)
+            }
             if (move.lowercase() in STEPS && before?.get("at") == after["at"]) {
                 return Outcome(said("Stopped after $made of ${moves.size}: \"$move\" went nowhere."), after)
             }
@@ -72,7 +83,8 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * this game. With no open side it stops rather than trade blows, unless
      * [stand] says to stay put and take them.
      */
-    suspend fun fight(rounds: Int, stand: Boolean = false): Outcome {
+    suspend fun fight(rounds: Int, stand: Boolean = false, backOff: Boolean = false): Outcome {
+        if (backOff) return fightBackingOff(rounds)
         val shown = mutableListOf<String>()
         repeat(rounds) { round ->
             val now = observe() ?: return Outcome("The game gave no observation.", null)
@@ -106,6 +118,110 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     }
 
     /**
+     * Strike, step back before the monster's swing comes, and strike again
+     * once it has followed into the square in front: for a monster that must
+     * never be stood in front of. Backs only into a square already seen and
+     * never seen with anything on its floor, since the party cannot see
+     * behind them.
+     */
+    private suspend fun fightBackingOff(rounds: Int): Outcome {
+        val shown = mutableListOf<String>()
+        repeat(rounds) { round ->
+            val now = waitForSomethingInFront() ?: return Outcome(summary("Nothing followed after $round rounds", shown), observe())
+            now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
+
+            actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
+            wait(REPORT_SHOWS)
+            observe()?.let { shown += "round ${round + 1}: " + handReports(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+
+            if (!map.safeBehind()) {
+                return Outcome(summary("The square behind is unseen or has had something on its floor, so the party did not back into it", shown), observe())
+            }
+            val before = observe()
+            stepWhenFree("BACK")?.let { refused -> return Outcome(summary("Backing off was refused: $refused", shown), observe()) }
+            untilFree()
+            val after = observe() ?: return Outcome(summary("The game gave no observation", shown), null)
+            if (before?.get("at") == after["at"]) return Outcome(summary("Backing off went nowhere", shown), after)
+            badlyHurt(after)?.let { who -> return Outcome(summary("$who is badly hurt", shown), after) }
+            wait(HANDS_RECOVER - REPORT_SHOWS)
+        }
+        return Outcome(summary("$rounds rounds fought", shown), observe())
+    }
+
+    /**
+     * Round a monster that acts only on a party straight ahead of it: strike
+     * when it stands in front facing elsewhere, step out of its line when it
+     * turns to the party, step beside it on its blind side when it waits on a
+     * diagonal. Ends when nothing has been in sight for a while (the party
+     * look round first), someone is badly hurt, a front-rank champion is
+     * held, a dialogue comes up, or [mostMs] of game time have gone. With
+     * [within], every step lands on one of those squares; through a doorway
+     * only if [throughDoors].
+     */
+    suspend fun dance(mostMs: Long, within: Set<TheMap.Square>? = null, throughDoors: Boolean = false): Outcome {
+        val shown = mutableListOf<String>()
+        var spent = 0L
+        var lookedRound = 0
+        var strikes = 0
+        while (spent < mostMs) {
+            untilFree()
+            val now = observe() ?: return Outcome(summary("The game gave no observation", shown), null)
+            now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
+            badlyHurt(now)?.let { who -> return Outcome(summary("$who is badly hurt", shown), now) }
+            heldInFront(now)?.let { who -> return Outcome(summary("$who is held", shown), now) }
+
+            if (monstersSeen(now).isEmpty()) {
+                if (lookedRound >= LOOKS_ROUND) return Outcome(summary("Nothing in sight on any side", shown), now)
+                act(turn("RIGHT"))
+                lookedRound++
+                continue
+            }
+            lookedRound = 0
+
+            val stayWithin: (Int, Int) -> Boolean = within?.let { allowed ->
+                val at = now["at"]?.jsonObject
+                val facing = now["facing"]?.jsonPrimitive?.content?.let(TheMap.Facing::valueOf)
+                if (at == null || facing == null) {
+                    { _, _ -> false }
+                } else {
+                    val party = TheMap.Square(at["x"]!!.jsonPrimitive.int, at["y"]!!.jsonPrimitive.int);
+                    { ahead, across -> party.seenAt(facing, ahead, across) in allowed }
+                }
+            } ?: { _, _ -> true }
+
+            when (val move = danceMove(now, throughDoors, stayWithin)) {
+                DanceMove.Strike -> {
+                    act(STRIKE)
+                    wait(REPORT_SHOWS)
+                    spent += REPORT_SHOWS
+                    strikes++
+                    observe()?.let { shown += "strike $strikes: " + freshBlows(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+                }
+                is DanceMove.Step -> {
+                    stepWhenFree(move.way)?.let { refused -> return Outcome(summary("The step was refused: $refused", shown), observe()) }
+                }
+                is DanceMove.Turn -> act(turn(move.side))
+                DanceMove.Hold -> {
+                    wait(POLL)
+                    spent += POLL
+                }
+            }
+        }
+        return Outcome(summary("Danced for ${mostMs / 1000} s", shown), observe())
+    }
+
+    private suspend fun waitForSomethingInFront(): JsonObject? {
+        var waited = 0L
+        while (true) {
+            val now = observe() ?: return null
+            if (somethingInFront(now)) return now
+            if (waited >= FOLLOWS_WITHIN) return null
+            wait(POLL)
+            waited += POLL
+        }
+    }
+
+    /**
      * [spell] cast by [champion] through the book or holy symbol in their
      * hand, the pages turned until it is found; [on] picks who a laid-on
      * spell goes to. A page is read from the open book after turning to it,
@@ -124,15 +240,21 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             .indexOfFirst { BOOKS.any(it::contains) }
             .takeIf { it >= 0 } ?: return Outcome("$name holds no spellbook or holy symbol.", now)
 
-        actWhenFree(useHand(champion, hand))?.let { return Outcome("Opening the book was refused: $it", observe()) }
+        val readyBefore = readyCopies(caster, spell)
+
+        // Using the hand of a book already open closes it.
+        if (openBookOf(now) != champion) {
+            actWhenFree(useHand(champion, hand))?.let { return Outcome("Opening the book was refused: $it", observe()) }
+            wait(PAGE_TURNS)
+            if (openBookOf(observe()) != champion) return Outcome("$name's book did not open.", observe())
+        }
         for (page in 0 until PAGES) {
             actWhenFree(bookTab(page))?.let { return Outcome("Turning to page ${page + 1} was refused: $it", observe()) }
             wait(PAGE_TURNS)
-            val lines = (observe()?.get("book")?.jsonObject?.get("lines") as? JsonArray).orEmpty()
-                .map { (it as? JsonPrimitive)?.contentOrNull }
-            val line = lines.indexOfFirst { it.equals(spell, ignoreCase = true) }
-            if (line < 0) continue
+            val line = lineOf(spell) ?: scrolledTo(spell) ?: continue
 
+            // A line clicked while the book rests after a casting is only picked.
+            untilTheBookRests()?.let { return Outcome(it, observe()) }
             actWhenFree(bookLine(line))?.let { return Outcome("Casting was refused: $it", observe()) }
             if (on != null) {
                 wait(PAGE_TURNS)
@@ -142,10 +264,78 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             val after = observe()
             if (after?.get("book") != null) act(BOOK_ABORT)
             val said = (after?.get("messages") as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.takeLast(2)
+            val readyAfter = after?.let { party(it).getOrNull(champion) }?.let { readyCopies(it, spell) }
+            if (readyAfter != null && readyAfter >= readyBefore) {
+                return Outcome("Not cast: \"$spell\" is still ready. Last said: ${said.joinToString(" / ")}", observe())
+            }
             return Outcome("Cast. Last said: ${said.joinToString(" / ")}", observe())
         }
         act(BOOK_ABORT)
         return Outcome("\"$spell\" is ready but was not found on any page of $name's book.", observe())
+    }
+
+    private suspend fun bookLines(): Pair<List<String?>, Boolean> {
+        val book = observe()?.get("book")?.jsonObject
+        val lines = (book?.get("lines") as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.contentOrNull }
+        val canScroll = book?.get("canScroll")?.jsonPrimitive?.content == "true"
+        return lines to canScroll
+    }
+
+    private suspend fun lineOf(spell: String): Int? =
+        bookLines().first.indexOfFirst { it.equals(spell, ignoreCase = true) }.takeIf { it >= 0 }
+
+    /** The line of [spell] on the other half of the page, turned to, if the page has one. */
+    private suspend fun scrolledTo(spell: String): Int? {
+        if (!bookLines().second) return null
+        actWhenFree(bookScroll(down = true)) ?: wait(PAGE_TURNS)
+        lineOf(spell)?.let { return it }
+        actWhenFree(bookScroll(down = false)) ?: wait(PAGE_TURNS)
+        return lineOf(spell)
+    }
+
+    /** Nothing once the open book can be cast from again, or why it never could. */
+    private suspend fun untilTheBookRests(): String? {
+        var waited = 0L
+        while (true) {
+            val book = observe()?.get("book")?.jsonObject ?: return "The book closed before the spell could be cast."
+            if (book["resting"]?.jsonPrimitive?.content != "true") return null
+            if (waited >= LONGEST_BOOK_REST) return "The book was still resting after $waited ms."
+            wait(POLL)
+            waited += POLL
+        }
+    }
+
+    /**
+     * One step forward onto a square whose floor comes and goes, taken the
+     * moment it is seen bare after being seen with something on it, so the
+     * whole of its quiet spell is left for the step. A square that stays bare
+     * for [QUIET_FOR] is taken as never changing and stepped onto.
+     */
+    suspend fun stepWhenClear(mostMs: Long): Outcome {
+        untilFree()
+        var sawItCovered = false
+        var bareFor = 0L
+        var waited = 0L
+        while (true) {
+            val now = observe() ?: return Outcome("The game gave no observation.", null)
+            val floor = floorAhead(now)
+            if (floor != null) {
+                sawItCovered = true
+                bareFor = 0
+            } else if (sawItCovered || bareFor >= QUIET_FOR) {
+                val level = now["level"]
+                act(step("FORWARD"))?.let { return Outcome("The step was refused: $it", observe()) }
+                untilFree()
+                val after = observe()
+                val fell = after != null && after["level"] != level
+                return Outcome(if (fell) "Stepped after $waited ms, and fell to another level." else "Stepped after $waited ms.", after)
+            } else {
+                bareFor += STEP_POLL
+            }
+            if (waited >= mostMs) return Outcome("Gave up after $waited ms; the floor ahead still shows $floor.", now)
+            wait(STEP_POLL)
+            waited += STEP_POLL
+        }
     }
 
     private suspend fun wait(ms: Long) {
@@ -355,6 +545,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         fun bookTab(page: Int) = buildJsonObject { put("type", "book_tab"); put("page", page) }
         fun bookLine(line: Int) = buildJsonObject { put("type", "book_line"); put("line", line) }
         fun castOn(champion: Int) = buildJsonObject { put("type", "cast_on"); put("champion", champion) }
+        fun bookScroll(down: Boolean) = buildJsonObject { put("type", "book_scroll"); put("down", down) }
 
         val BOOKS = listOf("spellbook", "holy symbol")
         const val PAGES = 6
@@ -362,6 +553,13 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         /** Long enough for a page turned or a line clicked to take; sent back to back, the second click is sometimes lost. */
         const val PAGE_TURNS = 200L
         const val SPELL_LEAVES = 400L
+
+        const val STEP_POLL = 50L
+        const val FOLLOWS_WITHIN = 4_000L
+        const val QUIET_FOR = 3_000L
+
+        /** Longer than the 72 ticks a book rests after a casting. */
+        const val LONGEST_BOOK_REST = 6_000L
 
         /** The two reasons a step is turned away that time alone clears, as `busy` says them. */
         const val STEP_STILL_GOING = "the last step is still being taken"
@@ -375,8 +573,23 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         const val REPORT_SHOWS = 400L
         const val HANDS_RECOVER = 2_600L
         const val NEAR_ENOUGH = 2
+        const val LOOKS_ROUND = 4
     }
 }
+
+/** What lies on the floor of the square straight ahead, as observe tells it, or null for bare floor. */
+internal fun floorAhead(seen: JsonObject): String? =
+    (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
+        .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
+        ?.get("floor")?.jsonPrimitive?.content
+
+/** Whose book is open, by champion slot, or null for none. */
+internal fun openBookOf(seen: JsonObject?): Int? =
+    seen?.get("book")?.jsonObject?.get("champion")?.jsonPrimitive?.int
+
+/** How many castings of [spell] [champion] has ready, which falls by one when it is cast. */
+internal fun readyCopies(champion: JsonObject, spell: String): Int =
+    (champion["spells"] as? JsonArray).orEmpty().count { it.jsonPrimitive.content.equals(spell, ignoreCase = true) }
 
 /**
  * Whoever is below a third of their hit points, which is when a player

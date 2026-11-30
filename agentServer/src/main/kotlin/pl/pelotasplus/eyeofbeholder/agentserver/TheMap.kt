@@ -30,6 +30,8 @@ class TheMap(private val file: File) {
         val sides: MutableMap<String, String> = mutableMapOf(),
         val seen: MutableSet<String> = mutableSetOf(),
         val items: MutableMap<String, List<String>> = mutableMapOf(),
+        /** Squares ever seen with something drawn on their floor; a pit that has shut stays on this list. */
+        val markedFloors: MutableSet<String> = mutableSetOf(),
     )
 
     @Serializable
@@ -46,6 +48,17 @@ class TheMap(private val file: File) {
     val currentLevel: Int? get() = lastLevel
 
     fun floor(level: Int): Floor? = kept.floors[level]
+
+    /**
+     * Whether the square behind the party was seen, and never seen with
+     * anything on its floor — the only kind of square it is safe to back into
+     * without looking.
+     */
+    fun safeBehind(): Boolean {
+        val floor = lastLevel?.let { kept.floors[it] } ?: return false
+        val behind = lastAt?.seenAt(lastFacing ?: return false, -1, 0) ?: return false
+        return behind.key in floor.seen && behind.key !in floor.markedFloors
+    }
 
     /** What one observation adds. */
     fun saw(observation: JsonObject) {
@@ -85,6 +98,7 @@ class TheMap(private val file: File) {
             if (stoppedAt) continue
 
             floor.seen += square.key
+            if (entry["floor"] != null) floor.markedFloors += square.key
             floor.side(square, facing.left, face("left"))
             floor.side(square, facing.right, face("right"))
             if (ahead == SIGHT) floor.side(square, facing, face("far"))
@@ -97,7 +111,8 @@ class TheMap(private val file: File) {
 
     /**
      * The floor drawn in text, north up: `@` with an arrow is the party, `i`
-     * a square with something on it, `.` a square seen; `-` and `|` are
+     * a square with something on it, `o` one ever seen with something drawn
+     * on its floor (a pit, a plate), `.` a square seen; `-` and `|` are
      * walls, `D` a door, `*` a wall with something on it — a button, a niche,
      * a picture — which is worth a closer look.
      */
@@ -132,6 +147,7 @@ class TheMap(private val file: File) {
                     when {
                         here == Square(x, y) -> lastFacing!!.arrow
                         floor.items.containsKey(key) -> 'i'
+                        key in floor.markedFloors -> 'o'
                         key in floor.seen -> '.'
                         else -> ' '
                     },
