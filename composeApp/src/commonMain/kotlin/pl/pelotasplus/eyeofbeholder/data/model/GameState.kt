@@ -1716,6 +1716,10 @@ data class GameState(
         )
     }
 
+    fun speedDrunk(whose: PartySlot, lasting: Ticks): GameState =
+        if (champions.getOrNull(whose.index) == null) this
+        else copy(running = running.speedDrunk(whose, lasting))
+
     /** [whose] the fuller for eating [by], up to a full stomach. */
     /**
      * Everybody fed to the brim at once, which is the whole of a create food.

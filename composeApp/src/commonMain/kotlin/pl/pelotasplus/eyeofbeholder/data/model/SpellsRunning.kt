@@ -122,6 +122,13 @@ data class RunningSpell(
      * [HowLongASpellRuns.WornThroughByHarm]. Null for every other.
      */
     val holdsForAnother: Int? = null,
+
+    /**
+     * Whether it came out of a bottle rather than a book: a potion of speed is
+     * a haste on its own clock, which ends with the drinker slowing down
+     * rather than a spell expiring, and leaves a haste cast on them alone.
+     */
+    val drunk: Boolean = false,
 )
 
 /**
@@ -279,10 +286,9 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
         // there, which from the party's side is a clock wound back up.
         val standing =
             if (!spell.castAgainRatherThanRefused) all
-            else all.filterNot { it.spell == spell && it.on == on }
+            else all.filterNot { it.spell == spell && it.on == on && !it.drunk }
 
-        if (on == null && standing.any { it.spell == spell && it.on == null }) return null
-        if (on != null && standing.any { it.spell == spell && it.on == on }) return null
+        if (standing.any { it.spell == spell && it.on == on && !it.drunk }) return null
 
         val lasts = spell.lasts ?: return null
 
@@ -363,6 +369,12 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
                 it
             }
         }
+    )
+
+    /** A potion of speed drunk by [whom], replacing one they drank earlier, for [lasting]. */
+    fun speedDrunk(whom: PartySlot, lasting: Ticks): SpellsRunning = SpellsRunning(
+        all.filterNot { it.drunk && it.on == whom } +
+            RunningSpell(Spell.HASTE, castBy = whom, ticksLeft = lasting.value, on = whom, drunk = true),
     )
 
     /**

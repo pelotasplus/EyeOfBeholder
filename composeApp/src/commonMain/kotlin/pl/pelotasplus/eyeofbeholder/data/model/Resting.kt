@@ -206,5 +206,8 @@ const val HOURS_A_STARVED_POINT = 24
 val AN_HOUR_OF_REST = Ticks(TICKS_AN_HOUR)
 
 /** The world as the spells on the party find it after [hours] of rest. */
-fun GameState.spellsRunThroughARest(hours: Int): GameState =
-    if (hours <= 0) this else spellsRunDown(Ticks(AN_HOUR_OF_REST.value * hours)).first
+fun GameState.spellsRunThroughARest(hours: Int): GameState = spellsEndedByARest(hours).first
+
+/** The same, with the spells that ran out while the party slept, to be told once they are up. */
+fun GameState.spellsEndedByARest(hours: Int): Pair<GameState, List<RunningSpell>> =
+    if (hours <= 0) this to emptyList() else spellsRunDown(Ticks(AN_HOUR_OF_REST.value * hours))

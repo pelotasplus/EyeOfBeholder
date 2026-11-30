@@ -12,8 +12,12 @@ import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.Potion
+import pl.pelotasplus.eyeofbeholder.data.model.Spell
+import pl.pelotasplus.eyeofbeholder.data.model.Ticks
+import pl.pelotasplus.eyeofbeholder.data.model.spellsEndedByARest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * What is in each of the eight bottles, and what drinking one comes to.
@@ -94,6 +98,60 @@ class DrinkingAPotionTest {
         Potion.entries.filterNot { it in mending }.forEach {
             assertEquals(0, it.mends(best), "$it should mend nothing")
         }
+    }
+
+    // --- speed ---------------------------------------------------------------
+
+    /** 1d4+4 half-minutes of 546 ticks. */
+    @Test
+    fun `speed lasts between five and eight half-minutes`() {
+        assertEquals(Ticks(546 * 5), Potion.SPEED.hastensFor(worst))
+        assertEquals(Ticks(546 * 8), Potion.SPEED.hastensFor(best))
+        Potion.entries.filterNot { it == Potion.SPEED }.forEach {
+            assertEquals(null, it.hastensFor(best), "$it should hasten nobody")
+        }
+    }
+
+    @Test
+    fun `speed hastens whoever drank it until its clock runs out`() {
+        val drunk = world(hurt = 0).speedDrunk(first, Ticks(100))
+        assertEquals(true, drunk.running.hastened(first))
+
+        val (nearly, none) = drunk.spellsRunDown(Ticks(99))
+        assertEquals(true, nearly.running.hastened(first))
+        assertEquals(emptyList(), none)
+
+        val (after, ended) = nearly.spellsRunDown(Ticks(1))
+        assertEquals(false, after.running.hastened(first))
+        assertEquals(listOf(true), ended.map { it.drunk }, "it ended as a speed drunk, not a spell")
+    }
+
+    @Test
+    fun `a second bottle starts the clock again rather than adding a second haste`() {
+        val twice = world(hurt = 0).speedDrunk(first, Ticks(10)).speedDrunk(first, Ticks(500))
+
+        assertEquals(listOf(500), twice.running.all.map { it.ticksLeft })
+    }
+
+    @Test
+    fun `a haste cast on somebody who drank speed is not refused`() {
+        val drunk = world(hurt = 0).speedDrunk(first, Ticks(100)).running
+
+        assertNotNull(drunk.begun(Spell.HASTE, by = first, casterLevel = 5, on = first))
+    }
+
+    /** Told once they are up, the way a spell that ran out in the night is. */
+    @Test
+    fun `a rest ends a speed and says so`() {
+        val (rested, ended) = world(hurt = 0).speedDrunk(first, Ticks(546 * 8)).spellsEndedByARest(hours = 1)
+
+        assertEquals(false, rested.running.hastened(first))
+        assertEquals(listOf(true), ended.map { it.drunk })
+    }
+
+    @Test
+    fun `the end of a speed is told as slowing down`() {
+        assertEquals("\"Stumpy\" slows down.", Potion.slowsDown("\"Stumpy\""))
     }
 
     // --- what mending does to a champion --------------------------------------

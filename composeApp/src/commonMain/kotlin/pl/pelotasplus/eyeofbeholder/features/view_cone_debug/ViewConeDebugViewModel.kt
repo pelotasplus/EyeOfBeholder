@@ -174,7 +174,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SpellMessages
 import pl.pelotasplus.eyeofbeholder.data.model.SparksInTheRoom
 import pl.pelotasplus.eyeofbeholder.data.model.SparksOverTheParty
 import pl.pelotasplus.eyeofbeholder.data.model.insalGoneInTheNight
-import pl.pelotasplus.eyeofbeholder.data.model.spellsRunThroughARest
+import pl.pelotasplus.eyeofbeholder.data.model.spellsEndedByARest
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptStage
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptsInTurn
 import pl.pelotasplus.eyeofbeholder.data.model.TELEPORTER_PULSE
@@ -1945,12 +1945,17 @@ class ViewConeDebugViewModel(
                 sayOf(whose) { ChampionMessages.nowIs(it, WhatABlowLeaves.POISON.calledIt) }
             }
 
+            Potion.SPEED -> {
+                _state.update {
+                    it.copy(game = it.game.speedDrunk(whose, what.hastensFor(Dice.random)!!))
+                }
+                Spell.HASTE.heardAs?.let { viewModelScope.launch { playTrack(it) } }
+            }
+
             // These want a champion to carry something they do not carry yet:
-            // a strength that wears off, a speed, whether they can be seen,
-            // and being poisoned at all. The bottle still empties.
-            //
+            // a strength that wears off, and whether they can be seen. The
+            // bottle still empties.
             Potion.GIANT_STRENGTH,
-            Potion.SPEED,
             Potion.INVISIBILITY,
             null -> Logger.w(TAG) {
                 "Nothing is written for a potion of ${what ?: "value ${potion.value}"}"
@@ -2121,7 +2126,9 @@ class ViewConeDebugViewModel(
         // The spells on the party are told how long they slept only now they
         // are up, so one that ran out says so after the rest rather than during
         // it. Saying so is the spell's own clock's business.
-        _state.update { it.copy(game = it.game.spellsRunThroughARest(hours)) }
+        val (rested, ended) = _state.value.game.spellsEndedByARest(hours)
+        _state.update { it.copy(game = rested) }
+        ended.forEach { tellItEnded(it) }
         spellsWantARest = false
 
         showMenu(CampMenu.camp())
@@ -4058,15 +4065,7 @@ class ViewConeDebugViewModel(
                     it.copy(game = world)
                 }
 
-                // Named for whoever was carrying it rather than whoever cast
-                // it: a champion under somebody else's scroll is the one it
-                // has just left. The two are the same for a spell over the
-                // party, which is why this went unnoticed until a spell could
-                // sit on one champion and run out on a clock.
-                ended.forEach { over ->
-                    sayOf(over.on ?: over.castBy) { SpellMessages.expires(it, over.spell.calledIt) }
-                    playTrack(WARNING)
-                }
+                ended.forEach { tellItEnded(it) }
 
                 // Redrawn where what is on screen turned on it: the shield's
                 // frame, and the blue a detect magic puts on what is carried.
@@ -4076,6 +4075,15 @@ class ViewConeDebugViewModel(
                 }
             }
         }
+    }
+
+    // Named for whoever was carrying it rather than whoever cast it: a
+    // champion under somebody else's scroll is the one it has just left.
+    private suspend fun tellItEnded(over: RunningSpell) {
+        sayOf(over.on ?: over.castBy) {
+            if (over.drunk) Potion.slowsDown(it) else SpellMessages.expires(it, over.spell.calledIt)
+        }
+        playTrack(WARNING)
     }
 
     private suspend fun showTheSparks() {

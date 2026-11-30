@@ -29,11 +29,20 @@ enum class Potion(val feels: String) {
         else -> 0
     }
 
+    /** How long this one hastens whoever drinks it, which for seven of the eight is not at all. */
+    fun hastensFor(dice: Dice): Ticks? = when (this) {
+        SPEED -> Ticks(SpellLasts.HALF_A_MINUTE * dice.roll(1, 4, 4))
+        else -> null
+    }
+
     companion object {
         /** What a potion of this value is, or null for a value that names none. */
         fun of(value: Int): Potion? = entries.getOrNull(value)
 
         /** The line the game writes when one is drunk. */
         fun said(whose: String, feels: String) = "$whose feels $feels!"
+
+        /** The line the game writes when a speed drunk wears off. */
+        fun slowsDown(whose: String) = "$whose slows down."
     }
 }
