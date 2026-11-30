@@ -3,7 +3,6 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
-import pl.pelotasplus.eyeofbeholder.data.model.Burst
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.ChampionFlags
 import pl.pelotasplus.eyeofbeholder.data.model.ClassLevel
@@ -186,18 +185,22 @@ class WhatAMonsterLoosesTest {
     }
 
     /**
-     * Six squares and a burst, both from the table, and the burst is a bolt of
-     * lightning's rather than a fire's — the one place the two are told apart
-     * is where they go off.
+     * Six half squares, from the table, and no burst: its flags there carry
+     * neither the going off nor the whole square, so it finds one champion.
      */
     @Test
-    fun `a lightning bolt reaches six squares and goes off in its own colours`() {
+    fun `a lightning bolt reaches six half squares and finds one champion`() {
         val flying = theOneLoosed(LIGHTNING_BOLT)
 
         assertEquals(ConjuredBolt.LIKE_LIGHTNING, flying.looksLike)
         assertEquals(6, flying.squaresLeft)
-        assertTrue(flying.harm.everybody, "it stopped instead of going off")
-        assertEquals(Burst.LIKE_LIGHTNING, flying.burstsLike)
+        assertTrue(!flying.harm.everybody, "it went off over the whole square")
+    }
+
+    /** A flame strike's flags carry both, so it goes off over everybody on the square. */
+    @Test
+    fun `a flame strike goes off over the whole square`() {
+        assertTrue(theOneLoosed(FLAME_STRIKE).harm.everybody, "it stopped instead of going off")
     }
 
     /** Hold person is not one of them, and must not burst on arrival. */
@@ -320,6 +323,7 @@ class WhatAMonsterLoosesTest {
         const val FIREBALL = 2
         const val HOLD_PERSON = 3
         const val LIGHTNING_BOLT = 4
+        const val FLAME_STRIKE = 7
         const val MIND_BLAST = 20
 
         val BEHOLDER_RAYS = listOf(10, 11, 12, 13)

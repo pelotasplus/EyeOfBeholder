@@ -113,7 +113,6 @@ enum class MonsterSpell(
         4,
         ConjuredBolt.LIKE_LIGHTNING,
         DOWN_A_CORRIDOR,
-        bursts = true,
         burstsLike = Burst.LIKE_LIGHTNING,
         heardAs = TrackIndex(71),
         downTheMiddle = false,
@@ -132,7 +131,7 @@ enum class MonsterSpell(
 
     HOLD_MONSTER(6, ConjuredBolt.LIKE_MOTES, UNTIL_IT_HITS, heardAs = TrackIndex(101)),
 
-    FLAME_STRIKE(7, ConjuredBolt.LIKE_FIRE, UNTIL_IT_HITS, heardAs = TrackIndex(98)),
+    FLAME_STRIKE(7, ConjuredBolt.LIKE_FIRE, UNTIL_IT_HITS, bursts = true, heardAs = TrackIndex(98)),
 
     /** The one the dragon breathes, and the heaviest thing in the game. */
     MONSTER_FIREBALL(8, ConjuredBolt.LIKE_FIRE, UNTIL_IT_HITS, heardAs = TrackIndex(98)),
