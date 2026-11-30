@@ -331,6 +331,21 @@ class WorkingAWallTest {
         assertTrue(theDoor(world).isShut, "the door was left open")
     }
 
+    /** A save keeps no doors in motion, so one written mid-swing must hold the door where it was going. */
+    @Test
+    fun `a door saved while it swings open is saved open`() {
+        val midway = world("LEVEL8.INF", on = 8, at = doorway)
+            .doorSetGoing(8, doorway, WallSide.EAST, opening = true)
+            .doorsStepped().world
+        assertTrue(midway.swinging.isNotEmpty(), "the door had already arrived, so this proves nothing")
+
+        var arrived = midway
+        while (arrived.swinging.isNotEmpty()) arrived = arrived.doorsStepped().world
+        assertTrue(theDoor(arrived).isOpen)
+
+        assertEquals(arrived.saved().changedWalls.toSet(), midway.saved().changedWalls.toSet())
+    }
+
     private val ALREADY_SHUT = false
     private val ALREADY_OPEN = true
 

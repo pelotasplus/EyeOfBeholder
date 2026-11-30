@@ -2669,8 +2669,23 @@ data class GameState(
      * [mazes] is left behind deliberately: it is the level files, which are
      * loaded rather than saved, and putting a copy in every save would be a
      * second answer to what a wall is.
+     *
+     * A door still moving is saved where it was going: a save does not keep
+     * doors in motion, and one written halfway would come back shut with
+     * whatever sent it already spent.
      */
-    fun saved() = SavedWorld(
+    fun saved(): SavedWorld = withEveryDoorArrived().savedAsItStands()
+
+    private fun withEveryDoorArrived(): GameState {
+        var world = this
+        repeat(LONGEST_DOOR_TRAVEL) {
+            if (world.swinging.isEmpty()) return world
+            world = world.doorsStepped().world
+        }
+        return world
+    }
+
+    private fun savedAsItStands() = SavedWorld(
         party = party,
         monsters = monsters,
         flags = flags,
@@ -2727,6 +2742,9 @@ data class GameState(
         private const val TAG = "GameState"
 
         private const val HELD_FREED_AT_ONCE = 4
+
+        /** More positions than any door passes through, so a save never waits on one for ever. */
+        private const val LONGEST_DOOR_TRAVEL = 8
 
 
         /** How often the thing a monster only might carry actually drops. */
