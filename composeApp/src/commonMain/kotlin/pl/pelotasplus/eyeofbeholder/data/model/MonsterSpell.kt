@@ -4,8 +4,8 @@ package pl.pelotasplus.eyeofbeholder.data.model
 private const val UNTIL_IT_HITS = Projectile.UNTIL_IT_HITS
 
 /**
- * Six squares, which is the other distance the table uses. Nothing is ever
- * shot at from more than three, so this only matters past the party.
+ * Six half squares and one step more, which is three squares and a half at
+ * most: the other distance the table uses.
  */
 private const val DOWN_A_CORRIDOR = 6
 
@@ -40,7 +40,7 @@ enum class MonsterSpell(
     val looksLike: ConjuredBolt?,
 
     /**
-     * How many squares it crosses before it gives out. Two thirds of them go
+     * How many half squares it crosses before it gives out. Two thirds of them go
      * until they hit something instead, which down a corridor is the same
      * thing and against an open hall is not.
      */

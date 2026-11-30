@@ -285,6 +285,7 @@ private val atEachQuarter = listOf(
                     now = now.copy(
                         place = now.place.endTowards(now.going, coming = false),
                         untilItSteps = now.untilItSteps + Projectile.A_STEP,
+                        squaresLeft = if (now.countsHalfSquares) now.squaresLeftAfterOneMore else now.squaresLeft,
                     )
                 }
 
@@ -304,7 +305,7 @@ private val atEachQuarter = listOf(
 
                 now = now.copy(alreadyTried = triedHere(carried, now), struckTheParty = struck(now, met))
 
-                if (now.squaresLeft <= 0) {
+                if (now.spent) {
                     carried = cameToRest(carried, now)
                     stopped = true
                 }

@@ -52,7 +52,8 @@ data class Projectile(
     val going: Direction,
 
     /**
-     * How many more squares it has in it.
+     * How many more squares it has in it, or half squares for a spell — see
+     * [countsHalfSquares].
      *
      * Twelve is the game's own number and is a long corridor, not a limit
      * anybody meets by accident. It is here so that a thing loosed down an
@@ -159,6 +160,19 @@ data class Projectile(
      */
     val squaresLeftAfterOneMore: Int
         get() = if (squaresLeft == UNTIL_IT_HITS) UNTIL_IT_HITS else squaresLeft - 1
+
+    /**
+     * Whether [squaresLeft] counts half squares, which a spell's does: it is
+     * worn down by every step, across a square as well as onto the next, so a
+     * spell of six goes three squares where a thrown thing of six goes six.
+     */
+    val countsHalfSquares: Boolean get() = spell != null
+
+    /**
+     * Whether it has nothing left in it. A spell takes one more step on an
+     * empty count before it gives out, a thrown thing none.
+     */
+    val spent: Boolean get() = if (countsHalfSquares) squaresLeft < 0 else squaresLeft <= 0
 
     /** Who answers for the damage, which decides whether anybody aims. */
     @Serializable

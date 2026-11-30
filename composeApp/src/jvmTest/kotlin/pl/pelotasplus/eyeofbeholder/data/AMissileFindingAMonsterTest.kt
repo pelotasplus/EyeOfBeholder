@@ -287,6 +287,47 @@ class AMissileFindingAMonsterTest {
         assertEquals(0, second.hurt.count { it is Flight.Hurt.AChampion }, "the bolt struck them again for staying put")
     }
 
+    /**
+     * A spell's reach is worn down by every step, across a square as well as
+     * onto the next, so a bolt of six goes three squares rather than six.
+     */
+    @Test
+    fun `a spell spends its reach a half square at a time`() {
+        val thrown = Spell.LIGHTNING_BOLT.throws ?: error("lightning bolt throws nothing")
+        val flight = Flight(
+            sublevel = level.subLevels[0],
+            level = 5,
+            kinds = level.subLevels[0].monsters,
+            dice = alwaysTheMost,
+            landing = WhereASpellLands(dice = alwaysTheMost, level = 5),
+        )
+        val world = GameState(
+            party = PartyState(Location(20, 20), Direction.NORTH),
+            inFlight = listOf(
+                Projectile(
+                    what = null,
+                    at = Location(13, 9),
+                    place = PartySlot(0).standsIn.onASquareFacing(Direction.NORTH),
+                    going = Direction.NORTH,
+                    squaresLeft = thrown.flies.reach,
+                    untilItSteps = 0,
+                    thrownBy = Projectile.Thrower.AChampion(PartySlot(0)),
+                    harm = thrown.dealtBy(9),
+                    spell = thrown.flies,
+                    leaving = true,
+                ),
+            ),
+        )
+
+        val onto = flight.onward(world, ticks = 0).world.inFlight.single()
+        val across = flight.onward(world.copy(inFlight = listOf(onto)), ticks = Projectile.A_STEP).world.inFlight.single()
+
+        assertEquals(onThem, onto.at, "the first step did not take it onto the next square")
+        assertEquals(thrown.flies.reach - 1, onto.squaresLeft)
+        assertEquals(onThem, across.at, "the second step should keep it on the same square")
+        assertEquals(thrown.flies.reach - 2, across.squaresLeft, "crossing a square cost the spell nothing")
+    }
+
     // --- the fixture ---------------------------------------------------------
 
     /** The party standing on the square their own spell is crossing. */
