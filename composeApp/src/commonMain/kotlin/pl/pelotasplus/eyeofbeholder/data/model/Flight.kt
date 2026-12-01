@@ -437,7 +437,7 @@ private val atEachQuarter = listOf(
             val struck = if (flying.harm.everybody) monsters else monsters.take(1)
 
             return struck.mapNotNull {
-                val kind = kinds.getOrNull(it.type.value)
+                val kind = kinds.firstOrNull { k -> k.id == it.type.value }
                 if (!it.stone && !lands(world, flying, kind)) null
                 else Hurt.AMonster(
                     it.index,
@@ -468,7 +468,7 @@ private val atEachQuarter = listOf(
      * held or not, so a hold stops at creatures it never takes hold of.
      */
     private fun takesHold(hold: AHold, monster: MonsterInstance): Hurt? {
-        val kind = kinds.getOrNull(monster.type.value) ?: return null
+        val kind = kinds.firstOrNull { it.id == monster.type.value } ?: return null
         val spent = Hurt.AHoldSpentOn(monster.index)
 
         if (dice.roll(1, 100, 0) < kind.dmgModifierEvade) return spent

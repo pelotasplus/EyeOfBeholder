@@ -78,7 +78,7 @@ class AConeOfCold(
         val caught = world.monsters.filter { Location(it.x, it.y) in over }
 
         return caught.fold(Struck(world)) { struck, monster ->
-            val kind = kinds.getOrNull(monster.type.value)
+            val kind = kinds.firstOrNull { it.id == monster.type.value }
             val dealt = dealtTo(kind, casterLevel)
 
             struck.copy(

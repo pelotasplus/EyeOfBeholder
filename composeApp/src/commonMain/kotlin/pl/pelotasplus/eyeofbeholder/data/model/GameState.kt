@@ -1314,7 +1314,7 @@ data class GameState(
      * A kind with no properties to read has no size, which refuses.
      */
     private fun roomBesideThem(spawn: CreateMonster, kinds: List<MonsterProperty>): Boolean {
-        fun sizeOf(type: MonsterTypeId) = kinds.getOrNull(type.value)?.size
+        fun sizeOf(type: MonsterTypeId) = kinds.firstOrNull { it.id == type.value }?.size
 
         val size = sizeOf(spawn.type) ?: return false
         if (spawn.place == SquarePlace.MIDDLE) return false
