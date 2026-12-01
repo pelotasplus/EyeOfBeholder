@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -249,16 +250,21 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             if (openBookOf(observe()) != champion) return Outcome("$name's book did not open.", observe())
         }
         for (page in 0 until PAGES) {
-            actWhenFree(bookTab(page))?.let { return Outcome("Turning to page ${page + 1} was refused: $it", observe()) }
-            wait(PAGE_TURNS)
+            // A click made under a swing is held and done once the swing has
+            // landed, so the page read straight after it is the page before,
+            // and a line clicked on it is cast from whatever page that click
+            // finally reaches.
+            bookActOnce(bookTab(page))?.let { return Outcome("Turning to page ${page + 1} was refused: $it", observe()) }
+            if (!untilTheBookShows(page)) continue
             val line = lineOf(spell) ?: scrolledTo(spell) ?: continue
 
             // A line clicked while the book rests after a casting is only picked.
             untilTheBookRests()?.let { return Outcome(it, observe()) }
-            actWhenFree(bookLine(line))?.let { return Outcome("Casting was refused: $it", observe()) }
+            if (lineOf(spell) != line) continue
+            bookActOnce(bookLine(line))?.let { return Outcome("Casting was refused: $it", observe()) }
             if (on != null) {
                 wait(PAGE_TURNS)
-                actWhenFree(castOn(on))?.let { return Outcome("Laying it on champion $on was refused: $it", observe()) }
+                bookActOnce(castOn(on))?.let { return Outcome("Laying it on champion $on was refused: $it", observe()) }
             }
             wait(SPELL_LEAVES)
             val after = observe()
@@ -281,15 +287,37 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         return lines to canScroll
     }
 
+    /** [action] made once no swing is coming down, and not made again if it is turned away. */
+    private suspend fun bookActOnce(action: JsonObject): String? {
+        var waited = 0L
+        while (waited < MOST_A_SWING_HOLDS && observe()?.get("busy")?.jsonPrimitive?.content == A_SWING_COMING) {
+            wait(POLL)
+            waited += POLL
+        }
+        return act(action)
+    }
+
+    /** Whether the open book has come to [tab], given a little while to turn. */
+    private suspend fun untilTheBookShows(tab: Int): Boolean {
+        var waited = 0L
+        while (true) {
+            val shown = observe()?.get("book")?.jsonObject?.get("tab")?.jsonPrimitive?.intOrNull
+            if (shown == tab) return true
+            if (waited >= MOST_A_SWING_HOLDS) return false
+            wait(POLL)
+            waited += POLL
+        }
+    }
+
     private suspend fun lineOf(spell: String): Int? =
         bookLines().first.indexOfFirst { it.equals(spell, ignoreCase = true) }.takeIf { it >= 0 }
 
     /** The line of [spell] on the other half of the page, turned to, if the page has one. */
     private suspend fun scrolledTo(spell: String): Int? {
         if (!bookLines().second) return null
-        actWhenFree(bookScroll(down = true)) ?: wait(PAGE_TURNS)
+        bookActOnce(bookScroll(down = true)) ?: wait(PAGE_TURNS)
         lineOf(spell)?.let { return it }
-        actWhenFree(bookScroll(down = false)) ?: wait(PAGE_TURNS)
+        bookActOnce(bookScroll(down = false)) ?: wait(PAGE_TURNS)
         return lineOf(spell)
     }
 
@@ -313,11 +341,16 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      */
     suspend fun stepWhenClear(mostMs: Long): Outcome {
         untilFree()
+        val began = observe() ?: return Outcome("The game gave no observation.", null)
+        faceAhead(began)?.let { return Outcome("The way ahead is closed by $it; nothing to step onto.", began) }
         var sawItCovered = false
         var bareFor = 0L
         var waited = 0L
         while (true) {
             val now = observe() ?: return Outcome("The game gave no observation.", null)
+            if (now["level"] != began["level"]) {
+                return Outcome("The party fell to level ${now["level"]} after $waited ms, before stepping.", now)
+            }
             val floor = floorAhead(now)
             if (floor != null) {
                 sawItCovered = true
@@ -328,7 +361,15 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 untilFree()
                 val after = observe()
                 val fell = after != null && after["level"] != level
-                return Outcome(if (fell) "Stepped after $waited ms, and fell to another level." else "Stepped after $waited ms.", after)
+                val nowhere = after != null && !fell && after["at"] == now["at"]
+                return Outcome(
+                    when {
+                        fell -> "Stepped after $waited ms, and fell to another level."
+                        nowhere -> "The step after $waited ms went nowhere."
+                        else -> "Stepped after $waited ms."
+                    },
+                    after,
+                )
             } else {
                 bareFor += STEP_POLL
             }
@@ -406,10 +447,18 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * kept copy still lets it be gone back to.
      */
     suspend fun checkpoint(name: String, over: String?): Outcome {
+        if (name.length > LONGEST_NAME) {
+            return Outcome("A slot keeps at most $LONGEST_NAME characters and \"$name\" has ${name.length}; nothing was saved.", observe())
+        }
         openTheSlots(saving = true)?.let { return Outcome(it, observe()) }
 
         val slots = menuChoices()
         fun slotNamed(wanted: String?) = wanted?.let { slots.firstOrNull { it.equals(wanted, ignoreCase = true) } }
+        if (over != null && slotNamed(name) == null && slotNamed(EMPTY_SLOT) == null && slotNamed(over) == null) {
+            act(choose("Cancel"))
+            leaveTheCamp()
+            return Outcome("No slot is called \"$over\", so nothing was saved; give over as one of $slots.", observe())
+        }
         val slot = slotNamed(name)
             ?: slotNamed(EMPTY_SLOT)
             ?: slotNamed(over)
@@ -443,7 +492,10 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             home.putBack(keptCopy, over)?.let { return Outcome(it, observe()) }
         }
 
-        openTheSlots(saving = false)?.let { return Outcome(it, observe()) }
+        // A defeated party are put straight into the load slots.
+        if (menuChoices().none { it.equals(name, ignoreCase = true) }) {
+            openTheSlots(saving = false)?.let { return Outcome(it, observe()) }
+        }
         act(choose(name))?.let { return Outcome("Could not load \"$name\": $it", observe()) }
         untilFree()
         return Outcome("Back at \"$name\".", observe())
@@ -452,7 +504,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     private suspend fun openTheSlots(saving: Boolean): String? {
         val now = observe() ?: return "The game gave no observation."
         if (now["dialogue"] != null) return "A dialogue is up; answer it first."
-        if (now["menu"] == null) act(CAMP)?.let { return "The camp would not open: $it" }
+        if (now["menu"] == null) actWhenFree(CAMP)?.let { return "The camp would not open: $it" }
         act(choose("Game Options"))?.let { return "Game Options would not open: $it" }
         act(choose(if (saving) "Save Game" else "Load Game"))?.let { return "The slots would not open: $it" }
         return null
@@ -577,6 +629,9 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
         const val POLL = 100L
         const val MOST_A_STEP_TAKES = 2_000L
+
+        /** Longer than one swing lasts; under a crowd of them the book is worked anyway after this. */
+        const val MOST_A_SWING_HOLDS = 3_000L
         const val REPORT_SHOWS = 400L
         const val HANDS_RECOVER = 2_600L
         const val NEAR_ENOUGH = 2
@@ -589,6 +644,13 @@ internal fun floorAhead(seen: JsonObject): String? =
     (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
         .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
         ?.get("floor")?.jsonPrimitive?.content
+
+/** What closes the way straight ahead, as observe tells it, or null for an open way. */
+internal fun faceAhead(seen: JsonObject): String? =
+    (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
+        .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
+        ?.get("near")?.jsonPrimitive?.content
+        ?.takeIf { it.isNotEmpty() && !it.startsWith("open") && !it.startsWith("doorway") }
 
 /** Whose book is open, by champion slot, or null for none. */
 internal fun openBookOf(seen: JsonObject?): Int? =

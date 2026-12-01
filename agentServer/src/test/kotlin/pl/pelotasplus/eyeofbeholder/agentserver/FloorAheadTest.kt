@@ -31,4 +31,15 @@ class FloorAheadTest {
 
         assertNull(floorAhead(bare))
     }
+
+    @Test
+    fun `a wall or a shut door ahead closes the way, an open door or a doorway does not`() {
+        fun ahead(near: String) = seen("""{"inSight":[{"ahead":1,"across":0,"near":"$near"}]}""")
+
+        assertEquals("wall", faceAhead(ahead("wall")))
+        assertEquals("shut door with a button", faceAhead(ahead("shut door with a button")))
+        assertNull(faceAhead(ahead("open door")))
+        assertNull(faceAhead(ahead("doorway with picture 8")))
+        assertNull(faceAhead(seen("""{"inSight":[{"ahead":1,"across":0}]}""")))
+    }
 }
