@@ -248,6 +248,10 @@ class WhatTheAgentCanDoTest {
         val field = field("LEVEL4.INF", Location(13, 6), Direction.SOUTH)
         val rockHere = { field.told.inSight.single { it.ahead == 0 && it.across == 0 }.items.any { it.name == "Rock" } }
         assertTrue(rockHere(), "the rock is not where the test expects it")
+        assertEquals(
+            "far_right",
+            field.told.inSight.single { it.ahead == 0 && it.across == 0 }.items.single { it.name == "Rock" }.lying,
+        )
 
         assertNull(field.viewModel.act(AgentAction.Reach(ahead = 0, side = AgentAction.Side.RIGHT)))
         assertEquals("Rock", field.told.holding)

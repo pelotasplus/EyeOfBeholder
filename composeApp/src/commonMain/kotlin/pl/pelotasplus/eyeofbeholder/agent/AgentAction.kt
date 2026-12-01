@@ -41,7 +41,9 @@ sealed interface AgentAction {
     /**
      * A piece of floor within reach: what lies there is picked up, or what is
      * on the pointer put down. [ahead] is 0 for the party's own square and 1
-     * for the one in front; only the two near corners of each can be reached.
+     * for the one in front. Only the half of floor between the two can be
+     * reached: the far corners of the party's own square, the near ones of
+     * the square ahead, as `observe` names them.
      */
     @Serializable
     @SerialName("reach")
