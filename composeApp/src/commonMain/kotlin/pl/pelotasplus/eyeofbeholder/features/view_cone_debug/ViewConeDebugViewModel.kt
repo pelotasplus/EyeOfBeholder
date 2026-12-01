@@ -303,6 +303,9 @@ class ViewConeDebugViewModel(
     private var scriptRunner: LevelScriptRunner? = null
     private var speaker: DialogueScene.Picture? = null
 
+    /** Whether the script running has put a speech up, which it holds until it ends. */
+    private var scriptIsSpeaking = false
+
     private var drawnFrom: Pair<String, Cps>? = null
 
     /**
@@ -493,6 +496,14 @@ class ViewConeDebugViewModel(
         // walk out from under a speech, and a step that took them out of one
         // was a step that answered nothing.
         if (_state.value.dialog != null && event.isTheirOwnDoing) return "a dialogue is up"
+
+        // And between one page of a speech and the next, with nothing on
+        // screen for a moment: the script that is speaking works on the world
+        // as it was when it began, and puts that back when it ends, so a thing
+        // done in the gap would be undone.
+        if (scriptIsSpeaking && playing.running && event.isTheirOwnDoing && event !is Event.DialogAnswered) {
+            return "a dialogue is up"
+        }
 
         // Nothing the party do gets done while an arm is coming down at them.
         // Only the party are held: the doors and the other monsters carry on
@@ -5444,6 +5455,7 @@ class ViewConeDebugViewModel(
             }
             speaker = null
             scriptHasTheParty = false
+            scriptIsSpeaking = false
 
             // A level is not only won by fighting: the eleventh floor gives one
             // for a kindness, and it has to be said aloud like any other.
@@ -5658,6 +5670,7 @@ class ViewConeDebugViewModel(
                 ).first
             } ?: spoken
 
+            scriptIsSpeaking = true
             _state.update {
                 it.copy(
                     dialog = DialogPrompt(
@@ -5728,6 +5741,7 @@ class ViewConeDebugViewModel(
 
         override suspend fun ask(question: ScriptQuestion): DialogAnswer {
             Logger.i(TAG) { "Script is showing text ${question.textId} with ${question.buttons}" }
+            scriptIsSpeaking = true
 
             return awaiting.ask { showDialog(question) }.also {
                 // An answered question leaves the box drawn again behind it, so
