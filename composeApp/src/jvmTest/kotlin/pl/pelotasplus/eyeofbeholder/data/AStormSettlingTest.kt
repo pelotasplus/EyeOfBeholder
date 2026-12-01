@@ -3,7 +3,18 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.model.Abilities
+import pl.pelotasplus.eyeofbeholder.data.model.Ability
+import pl.pelotasplus.eyeofbeholder.data.model.ArmorClass
+import pl.pelotasplus.eyeofbeholder.data.model.Champion
+import pl.pelotasplus.eyeofbeholder.data.model.ChampionFlags
+import pl.pelotasplus.eyeofbeholder.data.model.CharacterClass
+import pl.pelotasplus.eyeofbeholder.data.model.ClassLevel
 import pl.pelotasplus.eyeofbeholder.data.model.CountedBy
+import pl.pelotasplus.eyeofbeholder.data.model.Food
+import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
+import pl.pelotasplus.eyeofbeholder.data.model.PortraitId
+import pl.pelotasplus.eyeofbeholder.data.model.XpPoints
 import pl.pelotasplus.eyeofbeholder.data.model.DamageDice
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
@@ -136,7 +147,64 @@ class AStormSettlingTest {
         assertEquals(emptyList(), hurt, "it spread from an empty square")
     }
 
+    /**
+     * The party's own storm is no kinder to them. Coming down on a monster in
+     * the square in front, it reaches the party's square as one of the four,
+     * and every one of them takes it.
+     */
+    @Test
+    fun `settling on a monster in front of the party takes the party too`() {
+        val world = GameState(
+            party = PartyState(Location(comesDownOn.x, comesDownOn.y + 1), Direction.NORTH),
+            champions = listOf(fighter(), fighter()),
+            monsters = listOf(standing(MonsterSlot(0), comesDownOn)),
+            inFlight = listOf(aStorm(comesDownOn)),
+        )
+
+        val hurt = Flight(
+            sublevel = level.subLevels[0],
+            level = 5,
+            kinds = listOf(level.subLevels[0].monsters.first()),
+            dice = alwaysTheLeast,
+        ).onward(world).hurt
+
+        assertEquals(1, hurt.filterIsInstance<Flight.Hurt.AMonster>().size, "the monster it came down on was missed")
+        assertEquals(
+            setOf(PartySlot(0), PartySlot(1)),
+            hurt.filterIsInstance<Flight.Hurt.AChampion>().map { it.slot }.toSet(),
+            "the party's square was spared",
+        )
+    }
+
     // --- the fixture ---------------------------------------------------------
+
+    private fun fighter() = Champion(
+        name = "Anselm",
+        portrait = PortraitId(0),
+        abilities = Abilities(strength = Ability(10, 10), dexterity = Ability(10, 10)),
+        hitPoints = HitPoints(90, 90),
+        armorClass = ArmorClass(10),
+        food = Food(100),
+        characterClass = CharacterClass.FIGHTER,
+        levels = listOf(ClassLevel(9, XpPoints(0))),
+        carrying = List(27) { ItemIndex(ItemIndex.NOTHING) },
+        flags = ChampionFlags(1),
+    )
+
+    private fun standing(slot: MonsterSlot, where: Location) = MonsterInstance(
+        index = slot,
+        unit = 0,
+        location = where,
+        place = SquarePlace.MIDDLE,
+        direction = Direction.SOUTH,
+        type = MonsterTypeId(0),
+        gfxIndex = 0,
+        mode = 0,
+        pause = 0,
+        weapon = 0,
+        pocketItem = 0,
+        hitPoints = HitPoints(90, 90),
+    )
 
     private fun beside(at: Location) = Direction.entries.map { it.oneStepFrom(at) }
 
