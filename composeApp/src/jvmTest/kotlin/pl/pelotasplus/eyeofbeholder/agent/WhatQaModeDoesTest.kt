@@ -17,6 +17,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.Preferences
 import pl.pelotasplus.eyeofbeholder.data.model.RunningSpell
 import pl.pelotasplus.eyeofbeholder.data.model.Spell
+import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.SpellsRunning
 import pl.pelotasplus.eyeofbeholder.data.model.AWallOfForce
 import pl.pelotasplus.eyeofbeholder.data.model.WALL_OF_FORCE_BYTE
@@ -460,6 +461,31 @@ class WhatQaModeDoesTest {
         assertNotNull(field.viewModel.observation()?.holding)
     }
 
+    /**
+     * The frost giants' stone door: a Stone Gem in it plays the archway, then
+     * the script moves the party to 17x23 on the third floor facing east. Under
+     * the agent's clock that takes the archway's own length of waits, no more.
+     */
+    @Test
+    fun `the prison portal goes through under the agent clock`() = runBlocking {
+        val field = field("LEVEL14.INF", Location(14, 14), Direction.SOUTH)
+        assertNull(field.viewModel.setUp(QaSetup.GiveItem("Stone Gem")))
+        field.agentTime.takeOver()
+        assertNull(field.viewModel.act(AgentAction.TouchWall))
+
+        val archway = ThePortal.BEFORE_IT_STIRS.inMilliseconds + ThePortal.OPENS.size * ThePortal.A_STEP.inMilliseconds
+        var waited = 0L
+        while (field.viewModel.observation()?.level != 3 && waited < archway + A_MARGIN) {
+            field.agentTime.advance(PORTAL_POLL)
+            waited += PORTAL_POLL
+        }
+
+        val arrived = requireNotNull(field.viewModel.observation())
+        assertEquals(3, arrived.level, "still on level ${arrived.level} after $waited ms of waits")
+        assertEquals(Location(17, 23), arrived.at)
+        assertEquals(Direction.EAST, arrived.facing)
+    }
+
     @Test
     fun `healing mends everybody to the full`() {
         val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
@@ -482,5 +508,8 @@ class WhatQaModeDoesTest {
         const val THE_OPENING = 1_000L
         const val A_CASTING = 300L
         const val ALL_THE_READINGS = 60_000L
+
+        const val PORTAL_POLL = 50L
+        const val A_MARGIN = 2_000L
     }
 }
