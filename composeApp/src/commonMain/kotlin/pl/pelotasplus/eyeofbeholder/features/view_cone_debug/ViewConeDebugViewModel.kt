@@ -522,7 +522,7 @@ class ViewConeDebugViewModel(
     private var lastScreen: PlayField? = null
 
     /** The screen as it was last drawn, as a PNG, or none before the first. */
-    override fun frame(): ByteArray? = lastScreen?.getRows()?.let(Png::of)
+    override fun frame(): ByteArray? = (sceneScreen?.getRows() ?: lastScreen?.getRows())?.let(Png::of)
 
     /**
      * An agent doing what a player does — see [AgentAction] — by the same
@@ -1633,6 +1633,7 @@ class ViewConeDebugViewModel(
      * stopped.
      */
     private var theScreenIsGivenOver = false
+    private var sceneScreen: SequenceScreen? = null
 
     /**
      * Plays the ending, then the credits, and starts the game again when they
@@ -1733,6 +1734,7 @@ class ViewConeDebugViewModel(
         debugging.showMap(false)
 
         val screen = SequenceScreen()
+        sceneScreen = screen
         val sheets = mutableMapOf<Int, Cps>()
 
         // Kept as they are opened: a scene goes back to several of them.
@@ -1753,6 +1755,7 @@ class ViewConeDebugViewModel(
             // Given back before whatever follows, since what puts the dungeon
             // back is the play field being drawn.
             theScreenIsGivenOver = false
+            sceneScreen = null
             debugging.showMap(mapWasShowing)
         }
     }
