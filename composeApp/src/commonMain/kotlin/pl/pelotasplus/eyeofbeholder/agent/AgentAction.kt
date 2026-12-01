@@ -49,6 +49,11 @@ sealed interface AgentAction {
     @SerialName("reach")
     data class Reach(val ahead: Int, val side: Side) : AgentAction
 
+    /** Two champions change places, by the two clicks on their names a person makes. */
+    @Serializable
+    @SerialName("swap")
+    data class Swap(val champion: Int, val with: Int) : AgentAction
+
     /** What is on the pointer, thrown the way the party face from that side. */
     @Serializable
     @SerialName("throw")

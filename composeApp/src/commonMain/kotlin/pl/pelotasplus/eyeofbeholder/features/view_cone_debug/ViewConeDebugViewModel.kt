@@ -550,6 +550,7 @@ class ViewConeDebugViewModel(
             is AgentAction.Wear -> return wear(action.champion)
             is AgentAction.TakeOff -> return takeOff(action.champion, action.item)
             is AgentAction.Reach -> return reachedByName(action.ahead, action.side)
+            is AgentAction.Swap -> return swappedByName(action.champion, action.with)
             is AgentAction.Throw -> {
                 if (_state.value.game.held == null) return "Nothing is on the pointer."
                 Event.Threw(fromTheLeft = action.side == AgentAction.Side.LEFT)
@@ -807,6 +808,30 @@ class ViewConeDebugViewModel(
     }
 
     /** A point on the screen inside [champion]'s [hand] slot, found the way a click is. */
+    private fun swappedByName(champion: Int, with: Int): String? {
+        if (champion == with) return "A champion cannot change places with themselves."
+        if (_state.value.swapping != null) return "A change of places is already half made."
+        val names = listOf(champion, with).map { namePoint(it) ?: return "There is no champion $it." }
+
+        val before = _state.value.game
+        for ((x, y) in names) {
+            val event = Event.UsedWhatIsAt(x, y)
+            turnedAway(event)?.let { why -> return "Not done: $why." }
+            onEvent(event)
+        }
+        return if (_state.value.game.championIn(PartySlot(champion)) == before.championIn(PartySlot(champion))) {
+            "Nothing came of it: they did not change places."
+        } else {
+            null
+        }
+    }
+
+    private fun namePoint(champion: Int): Pair<Int, Int>? {
+        val box = championBoxes.getOrNull(champion) ?: return null
+        if (_state.value.game.championIn(PartySlot(champion)) == null) return null
+        return box.left + ChampionBox.WIDTH / 2 to box.top + 1
+    }
+
     private fun handPoint(champion: Int, hand: Int): Pair<Int, Int>? {
         val box = championBoxes.getOrNull(champion) ?: return null
         if (_state.value.game.championIn(PartySlot(champion)) == null || hand !in 0 until Champion.HANDS) return null

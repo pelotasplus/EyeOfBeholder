@@ -97,6 +97,19 @@ class WhatTheAgentCanDoTest {
         assertNotNull(field.viewModel.act(AgentAction.Choose("Fly away")), "a line that is not there was chosen")
     }
 
+    @Test
+    fun `two champions change places by naming them`(): Unit = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        val first = field.told.party.single { it.slot == 0 }.name
+        val third = field.told.party.single { it.slot == 2 }.name
+
+        assertNull(field.viewModel.act(AgentAction.Swap(champion = 0, with = 2)))
+
+        assertEquals(third, field.told.party.single { it.slot == 0 }.name)
+        assertEquals(first, field.told.party.single { it.slot == 2 }.name)
+        assertNotNull(field.viewModel.act(AgentAction.Swap(champion = 1, with = 1)))
+    }
+
     /** Scribe Scrolls with no scroll in the party: a box with no words to click, read away by choosing OK. */
     @Test
     fun `a message box is read away by choosing OK`(): Unit = runBlocking {
