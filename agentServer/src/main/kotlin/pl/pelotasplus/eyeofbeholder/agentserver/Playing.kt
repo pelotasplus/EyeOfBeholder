@@ -98,7 +98,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             val aside = if (stand) null else sideStepFrom(now)
                 ?: return Outcome(summary("No side square is open to step aside to; fight with stand to trade blows here", shown), now)
 
-            act(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
+            actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
             game.ask("wait", buildJsonObject { put("ms", REPORT_SHOWS) }, within = REPORT_SHOWS + Games.ANSWER_WITHIN)
             observe()?.let { shown += "round ${round + 1}: " + blowsSince(now, it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
 
@@ -296,7 +296,13 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             wait(POLL)
             waited += POLL
         }
-        return act(action)
+        // a refusal did nothing, so trying again cannot click twice
+        while (true) {
+            val refused = act(action) ?: return null
+            if (STILL_CASTING !in refused || waited >= MOST_A_SWING_HOLDS) return refused
+            wait(POLL)
+            waited += POLL
+        }
     }
 
     /** Whether the open book has come to [tab], given a little while to turn. */
@@ -397,12 +403,12 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     /** Game time let run through [wait], which is the only time the game runs. */
     private var ranMs = 0L
 
-    /** [action], done as soon as a swing or the last step lets it be. */
+    /** [action], done as soon as a swing, the last step or the hands' recovery lets it be. */
     private suspend fun actWhenFree(action: JsonObject): String? {
         var waited = 0L
         while (true) {
             val refused = act(action) ?: return null
-            if (waited >= MOST_A_STEP_TAKES || (A_SWING_COMING !in refused && STEP_STILL_GOING !in refused)) return refused
+            if (waited >= MOST_A_STEP_TAKES || listOf(A_SWING_COMING, STEP_STILL_GOING, NO_HAND_READY).none { it in refused }) return refused
             wait(POLL)
             waited += POLL
         }
@@ -624,6 +630,8 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         /** The two reasons a step is turned away that time alone clears, as `busy` says them. */
         const val STEP_STILL_GOING = "the last step is still being taken"
         const val A_SWING_COMING = "the party are being swung at"
+        const val NO_HAND_READY = "No hand in the front rank went"
+        const val STILL_CASTING = "a spell is still being cast"
 
         const val EMPTY_SLOT = "Empty Slot"
         const val LONGEST_NAME = 19

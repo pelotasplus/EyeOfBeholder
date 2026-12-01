@@ -17,6 +17,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.Preferences
 import pl.pelotasplus.eyeofbeholder.data.model.RunningSpell
 import pl.pelotasplus.eyeofbeholder.data.model.Spell
+import pl.pelotasplus.eyeofbeholder.data.model.SpellSlot
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.SpellsRunning
 import pl.pelotasplus.eyeofbeholder.data.model.AWallOfForce
@@ -459,6 +460,17 @@ class WhatQaModeDoesTest {
         assertNull(field.viewModel.setUp(QaSetup.GiveItem("dagger")))
 
         assertNotNull(field.viewModel.observation()?.holding)
+    }
+
+    @Test
+    fun `a cleric's spell given goes among the prayers, not into a book`() {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+
+        assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = THE_CLERIC, spell = "bless")))
+
+        val cleric = requireNotNull(field.viewModel.state.value.game.championIn(PartySlot(THE_CLERIC)))
+        assertTrue(SpellSlot.Ready(Spell.BLESS) in cleric.clericSpells.slots, "bless is not among the prayers")
+        assertFalse(SpellSlot.Ready(Spell.BLESS) in cleric.mageSpells.slots, "bless was written into a book")
     }
 
     /**

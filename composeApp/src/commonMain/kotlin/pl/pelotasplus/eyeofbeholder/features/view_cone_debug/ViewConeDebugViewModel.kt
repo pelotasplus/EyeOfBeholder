@@ -518,6 +518,13 @@ class ViewConeDebugViewModel(
         // underneath, which keeps them from hitching.
         if (event.isTheirOwnDoing && _state.value.game.pinnedByASwing) return BEING_SWUNG_AT
 
+        // A spell picked while the last is still being cast is dropped on the floor.
+        if (event is Event.ClickedTheView && openBook != null && casting?.isActive == true &&
+            SpellBookLayout.partAt(event.x, event.y) is SpellBookLayout.Part.Line
+        ) {
+            return "a spell is still being cast"
+        }
+
         // A party do not move as fast as a key repeats. Four ticks a step is
         // transcribed rather than tuned, and it is what makes stepping round a
         // monster a matter of timing rather than of holding a key down.
@@ -546,7 +553,12 @@ class ViewConeDebugViewModel(
                 AgentAction.Way.RIGHT -> Event.StrafeRight
             }
             is AgentAction.Turn -> if (action.toThe == AgentAction.Side.LEFT) Event.RotateLeft else Event.RotateRight
-            AgentAction.FrontRankStrikes -> Event.FrontRankStrikes
+            AgentAction.FrontRankStrikes -> {
+                turnedAway(Event.FrontRankStrikes)?.let { why -> return "Not done: $why." }
+                onEvent(Event.FrontRankStrikes)
+                return if (handsThatLastWent > 0) null
+                else "No hand in the front rank went: each is recovering, holds nothing that swings, or belongs to a champion who cannot strike."
+            }
             AgentAction.Camp -> Event.Camp
             is AgentAction.Answer -> Event.DialogAnswered(DialogAnswer.forButton(action.button))
             is AgentAction.UseHand -> handPoint(action.champion, action.hand)?.let { (x, y) -> Event.UsedWhatIsAt(x, y) }
@@ -920,13 +932,9 @@ class ViewConeDebugViewModel(
 
             is QaSetup.GiveSpell -> {
                 val spell = spellCalled(setup.spell) ?: return "No spell is called \"${setup.spell}\"."
-                // Whichever discipline has a level for it. Asking the
-                // numbering to say instead cannot work: a mage's list is the
-                // spell numbers themselves, so every spell round-trips
-                // through it and a cleric's could never be given.
-                val page = Discipline.entries.firstNotNullOfOrNull { SpellCapacity.pageOf(spell, it) }
+                val discipline = Discipline.of(spell)
+                val page = SpellCapacity.pageOf(spell, discipline)
                     ?: return "${spell.calledIt} has no level to learn it at."
-                val discipline = Discipline.entries.first { SpellCapacity.pageOf(spell, it) == page }
                 val whose = PartySlot(setup.champion)
                 val champion = world.championIn(whose) ?: return "There is no champion ${setup.champion}."
                 val pages = champion.spellsOf(discipline)
@@ -3010,7 +3018,12 @@ class ViewConeDebugViewModel(
      * not used that way: those answer somebody who pointed at one slot, and
      * four of them at once would be noise rather than an answer.
      */
-    private fun theFrontRankStrikes() {
+    private var handsThatLastWent = 0
+
+    /** @return how many hands actually went. */
+    private fun theFrontRankStrikes(): Int {
+        var went = 0
+        handsThatLastWent = 0
         _state.value.game.champions.indices
             .map(::PartySlot)
             .filter { it.inTheFrontRank }
@@ -3029,12 +3042,15 @@ class ViewConeDebugViewModel(
                     // wall, and asking on its behalf would run the wall's
                     // script once for every hand that did nothing.
                     if (strike(whose, hand)) {
+                        went++
+                        handsThatLastWent = went
                         _state.value.game.championIn(whose)?.let {
                             usedOnTheWallAhead(whose, it.holding(hand))
                         }
                     }
                 }
             }
+        return went
     }
 
     /**

@@ -85,6 +85,19 @@ class WhatTheAgentCanDoTest {
     }
 
     @Test
+    fun `a spell picked while the last is still being cast is refused, not dropped`(): Unit = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        repeat(2) { assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "magic missile"))) }
+        assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
+        field.until("the book to open") { field.told.book != null }
+
+        assertNull(field.viewModel.act(AgentAction.BookLine(0)))
+        val again = field.viewModel.act(AgentAction.BookLine(0))
+
+        assertTrue(again?.contains("a spell is still being cast") == true, "a second spell was taken mid-casting: $again")
+    }
+
+    @Test
     fun `a menu line is chosen by its words`(): Unit = runBlocking {
         val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
 
@@ -198,6 +211,37 @@ class WhatTheAgentCanDoTest {
 
         assertNull(field.viewModel.act(AgentAction.TouchWall))
         field.until("the wall gone") { wallAhead() == null }
+    }
+
+    @Test
+    fun `a strike with every front hand still recovering is refused, not lost`(): Unit = runBlocking {
+        val field = field("LEVEL4.INF", Location(18, 14), Direction.NORTH)
+        assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(looksLike = "wolf", ahead = 1)))
+
+        assertNull(field.viewModel.act(AgentAction.FrontRankStrikes))
+        val again = field.viewModel.act(AgentAction.FrontRankStrikes)
+
+        assertTrue(again?.startsWith("No hand in the front rank went") == true, "a strike that could do nothing was taken: $again")
+    }
+
+    /**
+     * The triangular shelf on the seventh floor, north of 22x12, takes a rock
+     * held up to it. Touched with one on the pointer it is the shelf's, not
+     * thrown at the wall and dropped at the party's feet.
+     */
+    @Test
+    fun `a thing held to a shelf is the shelf's, not thrown`(): Unit = runBlocking {
+        val field = field("LEVEL7.INF", Location(22, 12), Direction.NORTH)
+        assertNull(field.viewModel.setUp(QaSetup.GiveItem("Rock")))
+        val onTheFloor = { field.viewModel.state.value.game.items.count { it.location == Location(22, 12) } }
+        val lyingBefore = onTheFloor()
+
+        assertNull(field.viewModel.act(AgentAction.TouchWall))
+        field.until("the rock off the pointer") { field.told.holding == null }
+
+        repeat(10) { delay(50) }
+        assertTrue(field.viewModel.state.value.game.inFlight.isEmpty(), "the rock was thrown")
+        assertEquals(lyingBefore, onTheFloor(), "the rock was dropped at the party's feet")
     }
 
     /**

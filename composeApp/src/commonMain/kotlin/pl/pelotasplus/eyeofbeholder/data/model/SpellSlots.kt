@@ -27,8 +27,11 @@ enum class Discipline {
         CLERIC -> spell.asWritten - CLERICS_START
     }
 
-    private companion object {
-        const val CLERICS_START = 33
+    companion object {
+        private const val CLERICS_START = 33
+
+        /** Whose list [spell] is on. The mage's level table runs a few entries past its own spells, so a level there proves nothing. */
+        fun of(spell: Spell): Discipline = if (spell.asWritten > CLERICS_START) CLERIC else MAGE
     }
 }
 
