@@ -243,9 +243,13 @@ data class CampMenu(
                     height = SCREEN_HEIGHT,
                     choice = MenuChoice.Dismiss,
                     framed = false,
+                    spoken = READ_IT,
                 ),
             ),
         )
+
+        /** What reading a message box away is called, since nothing on it says. */
+        const val READ_IT = "OK"
 
         /** How long a message box stays up if nobody clicks it away. */
         const val MESSAGE_LASTS_MILLIS = 1440L

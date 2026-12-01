@@ -97,6 +97,21 @@ class WhatTheAgentCanDoTest {
         assertNotNull(field.viewModel.act(AgentAction.Choose("Fly away")), "a line that is not there was chosen")
     }
 
+    /** Scribe Scrolls with no scroll in the party: a box with no words to click, read away by choosing OK. */
+    @Test
+    fun `a message box is read away by choosing OK`(): Unit = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+
+        assertNull(field.viewModel.act(AgentAction.Camp))
+        field.until("the camp") { field.told.menu?.title == "Camp:" }
+        assertNull(field.viewModel.act(AgentAction.Choose("Scribe Scrolls")))
+        field.until("the box") { field.told.menu?.says?.lastOrNull() == "this Mage needs." }
+        assertEquals(listOf("OK"), field.told.menu?.choices)
+
+        assertNull(field.viewModel.act(AgentAction.Choose("OK")))
+        field.until("the camp again") { field.told.menu?.title == "Camp:" }
+    }
+
     /**
      * A save asks for a name and waits for return, so an agent that cannot
      * type cannot save at all — and a run that cannot save cannot be picked
