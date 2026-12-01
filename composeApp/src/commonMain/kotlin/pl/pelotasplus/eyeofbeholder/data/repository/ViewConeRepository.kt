@@ -336,8 +336,8 @@ class ViewConeRepositoryImpl(
                                     stuckDoor = true,
                                 )
                             } ?: viewPort.drawUndrawableWall(wallPosition)
-                        } else if ((levelDecoration.wallType - 1) >= 0) {
-                            viewPort.drawWall(levelDecoration.wallType - 1, wallPosition)
+                        } else {
+                            levelDecoration.wallSetBehind?.let { viewPort.drawWall(it, wallPosition) }
                         }
 
                         // The wall a decoration is on is drawn whole, the way

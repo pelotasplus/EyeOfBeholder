@@ -87,6 +87,14 @@ class WhatTheAgentIsToldTest {
         assertEquals("stuck door", told.inSight.single { it.ahead == 1 && it.across == 0 }.near)
     }
 
+    /** The illusory wall north of 20x16 in the Silver Tower: drawn as plain stone, so told as a wall. */
+    @Test
+    fun `a wall the party could walk through is told as it looks`() {
+        val told = toldAt("LEVEL8.INF", Location(20, 15), Direction.SOUTH)
+
+        assertEquals("wall", told.inSight.single { it.ahead == 1 && it.across == 0 }.near)
+    }
+
     /**
      * An undug grave in the forest, the first picture of its set — drawn as a
      * cross in front of the party, and the thing to click to dig it.

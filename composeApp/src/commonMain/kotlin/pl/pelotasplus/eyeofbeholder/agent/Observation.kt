@@ -295,7 +295,7 @@ private fun describe(wall: Maz.WallType, sublevel: SubLevel): String? = when (wa
             // can be forced or is jammed for good does not show
             painted.doesWhenClicked.isShoved -> "stuck door"
             else -> {
-                val base = if (painted.wallType == WallSet.DOOR_FRAME.vmpIndex) "doorway" else "wall"
+                val base = if (painted.wallSetBehind == WallSet.DOOR_FRAME.vmpIndex) "doorway" else "wall"
                 if (painted.decorationID >= 0) "$base with picture ${painted.decorationID}" else base
             }
         }

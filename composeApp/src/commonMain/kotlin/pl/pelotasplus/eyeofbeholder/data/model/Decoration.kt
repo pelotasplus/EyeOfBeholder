@@ -46,6 +46,9 @@ data class Decoration(
      */
     val lyingOnTheFloor: Boolean get() = wallType == NO_WALL_BEHIND
 
+    /** The VMP wall set drawn behind it: [wallType] counts from one, so that nought can mean none. */
+    val wallSetBehind: Int? get() = (wallType - 1).takeIf { it >= 0 }
+
     override fun toString(): String {
         return "Decoration(decorationWallIndex=$decorationWallIndex, wallType=$wallType, decorationID=$decorationID, specialType=$specialType, flags=$flags, dec=..., cps=...)"
     }
