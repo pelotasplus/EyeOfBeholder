@@ -23,6 +23,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.WallSet
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
 import pl.pelotasplus.eyeofbeholder.data.model.inSight
 import pl.pelotasplus.eyeofbeholder.data.model.showsWhatIsOnIt
+import pl.pelotasplus.eyeofbeholder.data.model.viewWindows
+import pl.pelotasplus.eyeofbeholder.data.model.visibleBlocks
 import pl.pelotasplus.eyeofbeholder.data.model.CampSpellMessages
 
 /**
@@ -87,7 +89,8 @@ data class SeenBook(
 /**
  * One square in sight, [ahead] squares in front of the party and [across]
  * to the side (negative to the left). The party's own square is 0, 0; the
- * squares at 0, ±1 are told only for a monster standing there.
+ * squares at 0, ±1 are told only for a monster standing there. A square off
+ * the line of sight carries no faces, and is told only when something is on it.
  *
  * The faces are named as the party see them: [near] is the one turned
  * towards them, [left], [right] and [far] the others. A face with nothing on
@@ -224,16 +227,32 @@ fun observe(
             items = items,
         )
 
-        // What stands beside a square in sight shows through its open sides.
         // Beside the party the view draws nothing, but whatever stands there
-        // can strike that side of the party, so it is told; what lies there is not.
-        for ((across, side) in listOf(-1 to leftFace, 1 to rightFace)) {
-            if (!sublevel.showsWhatIsOnIt(side)) continue
-            val (beside, besideItems) = contentsOf(squareAt(across, ahead))
-            val told = if (ahead > 0) besideItems else emptyList()
-            if (beside.isNotEmpty() || told.isNotEmpty()) {
-                squares += SeenSquare(ahead, across, monsters = beside, items = told)
+        // can strike that side of the party, so it is told through an open
+        // side; what lies there is not.
+        if (ahead == 0) {
+            for ((across, side) in listOf(-1 to leftFace, 1 to rightFace)) {
+                if (!sublevel.showsWhatIsOnIt(side)) continue
+                val beside = contentsOf(squareAt(across, 0)).first
+                if (beside.isNotEmpty()) squares += SeenSquare(0, across, monsters = beside)
             }
+        }
+    }
+
+    // The squares off the line of sight are told as the view draws them: a
+    // square shows what is on it when some of it is left once the walls in
+    // front have covered theirs, and the face it turns to the party shows it.
+    val windows = sublevel.viewWindows(world.party.position, facing) { at, side -> world.wall(level, at, side) }
+    visibleBlocks.forEachIndexed { index, block ->
+        val ahead = -block.relativeY
+        if (block.relativeX == 0 || ahead == 0 || windows[index].closed) return@forEachIndexed
+        val there = squareAt(block.relativeX, ahead)
+        val faceToUs = face(there, WallSide.SOUTH)
+        if (!sublevel.showsWhatIsOnIt(faceToUs)) return@forEachIndexed
+        val (monsters, items) = contentsOf(there)
+        val floor = onTheFloor(faceToUs, sublevel)
+        if (monsters.isNotEmpty() || items.isNotEmpty() || floor != null) {
+            squares += SeenSquare(ahead, block.relativeX, floor = floor, monsters = monsters, items = items)
         }
     }
 

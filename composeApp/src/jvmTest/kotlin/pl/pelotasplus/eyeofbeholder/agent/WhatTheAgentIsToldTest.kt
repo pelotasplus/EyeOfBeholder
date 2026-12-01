@@ -39,6 +39,17 @@ class WhatTheAgentIsToldTest {
         assertEquals("wall", told.inSight.single { it.ahead == 3 }.near)
     }
 
+    /** The same guardian and plate from one square to its right: told off the line of sight, plate and all. */
+    @Test
+    fun `a square beside the line of sight is told with its floor`() {
+        val told = toldAt("LEVEL12.INF", Location(8, 13), Direction.NORTH)
+        val itsSquare = told.inSight.single { it.monsters.isNotEmpty() }
+
+        assertEquals(2, itsSquare.ahead)
+        assertEquals(-1, itsSquare.across)
+        assertTrue(itsSquare.floor != null, "the plate under it was not told")
+    }
+
     /**
      * The wall of souls on the eleventh floor, the east face of 11x20: a
      * picture with no wall behind it, like a floor plate, but one that stops

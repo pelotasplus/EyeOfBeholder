@@ -49,8 +49,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.sightThrough
 import pl.pelotasplus.eyeofbeholder.data.model.teleportersInView
 import pl.pelotasplus.eyeofbeholder.data.model.wallsOfForceInView
 import pl.pelotasplus.eyeofbeholder.data.model.viewBlockRows
-import pl.pelotasplus.eyeofbeholder.data.model.viewWindow
-import pl.pelotasplus.eyeofbeholder.data.model.visibleBlocks
+import pl.pelotasplus.eyeofbeholder.data.model.viewWindows
 import pl.pelotasplus.eyeofbeholder.data.model.monsterFacing
 import pl.pelotasplus.eyeofbeholder.data.model.monsterSheet
 import pl.pelotasplus.eyeofbeholder.data.model.WallAction
@@ -243,7 +242,7 @@ class ViewConeRepositoryImpl(
         // icons when they are going away or coming back.
         val thrownIcons = inFlight.firstOrNull { it.what != null }?.let { getThrownShapes() }
 
-        val windows = viewWindows(sublevel, playerX, playerY, direction, wallAt)
+        val windows = sublevel.viewWindows(Location(playerX, playerY), direction, wallAt)
 
         // Data-driven wall rendering using the viewSlots table
         viewSlots.forEachIndexed { wallPosition, slot ->
@@ -494,30 +493,6 @@ class ViewConeRepositoryImpl(
         }
     }
 
-    /**
-     * How much of each of the 18 squares in the view is left once the walls
-     * have covered what they cover, worked out before anything is drawn.
-     *
-     * Only the face a square turns towards the party takes part: a wall the
-     * party sees side-on stands along their line of sight rather than across
-     * it, and hides nothing that the face at the end of it does not.
-     */
-    private fun viewWindows(
-        sublevel: SubLevel,
-        playerX: Int,
-        playerY: Int,
-        direction: Direction,
-        wallAt: (Location, WallSide) -> Maz.WallType,
-    ): List<ViewWindow> {
-        val facingUs = direction.transformWallSide(WallSide.SOUTH)
-
-        val sight = visibleBlocks.map { block ->
-            val (dx, dy) = direction.transformCoordinates(block.relativeX, block.relativeY)
-            sublevel.sightThrough(wallAt(Location(playerX + dx, playerY + dy), facingUs))
-        }
-
-        return visibleBlocks.indices.map { block -> viewWindow(block) { sight[it] } }
-    }
 
     private fun drawTeleportersAtRow(
         relativeY: Int,

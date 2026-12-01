@@ -223,6 +223,29 @@ fun viewWindow(blockIndex: Int, sight: (Int) -> WallSight): ViewWindow {
     return ViewWindow(from, to)
 }
 
+/**
+ * How much of each of the 18 squares in the view is left once the walls
+ * have covered what they cover, in the order of [visibleBlocks].
+ *
+ * Only the face a square turns towards the party takes part: a wall the
+ * party sees side-on stands along their line of sight rather than across
+ * it, and hides nothing that the face at the end of it does not.
+ */
+fun SubLevel.viewWindows(
+    party: Location,
+    facing: Direction,
+    wallAt: (Location, WallSide) -> Maz.WallType,
+): List<ViewWindow> {
+    val facingUs = facing.transformWallSide(WallSide.SOUTH)
+
+    val sight = visibleBlocks.map { block ->
+        val (dx, dy) = facing.transformCoordinates(block.relativeX, block.relativeY)
+        sightThrough(wallAt(Location(party.x + dx, party.y + dy), facingUs))
+    }
+
+    return visibleBlocks.indices.map { block -> viewWindow(block) { sight[it] } }
+}
+
 /** This wall leaves this square alone. */
 private const val NO_BITE = -40
 
