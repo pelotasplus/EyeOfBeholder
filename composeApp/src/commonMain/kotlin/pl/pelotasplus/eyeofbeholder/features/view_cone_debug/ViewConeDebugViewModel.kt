@@ -476,6 +476,14 @@ class ViewConeDebugViewModel(
         // A script waiting to be answered is not one of those, and saying it
         // was sends whoever is playing looking for a party that is going
         // nowhere. The dialogue is the thing in the way, so it is what is said.
+        // A script's box still being written has nothing to click yet, and a
+        // click on it only wipes it until the script draws it again.
+        if (event is Event.DialogAnswered && _state.value.dialog?.scene?.buttons?.isEmpty() == true &&
+            !awaiting.isWaiting && (playing.running || aSceneIsPlaying)
+        ) {
+            return "the dialogue has no buttons yet"
+        }
+
         if (scriptHasTheParty && event !is Event.DialogAnswered) {
             return if (_state.value.dialog != null) "a dialogue is up" else "a script is moving the party"
         }
@@ -1374,6 +1382,9 @@ class ViewConeDebugViewModel(
                                         ),
                                         facing = direction ?: was.facing,
                                     ),
+                                    // a level change passes no time, so the last blows' numbers
+                                    // would otherwise be the first thing shown on the new floor
+                                    showingDamage = emptyList(),
                                 ),
                         )
                     }
@@ -1989,6 +2000,7 @@ class ViewConeDebugViewModel(
                 _state.update {
                     it.copy(game = it.game.speedDrunk(whose, what.hastensFor(Dice.random)!!))
                 }
+                keepTheSpellsRunning()
                 Spell.HASTE.heardAs?.let { viewModelScope.launch { playTrack(it) } }
             }
 

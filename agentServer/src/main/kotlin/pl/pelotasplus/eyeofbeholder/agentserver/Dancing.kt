@@ -165,28 +165,28 @@ internal fun freshBlows(seen: JsonObject): List<String> =
     }
 
 /**
- * What the hands showed for a strike made after [before]: a hand that still
- * says what it said then did not swing this time, whatever its words.
+ * What the hands showed for a strike made after [before]. A hand swung this
+ * time if it shows a result of its own, or is recovering now and was not
+ * then; one that was already recovering is still telling an older blow,
+ * even when its words change as the recovery ends.
  */
 internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
     fun handsOf(seen: JsonObject?) = (seen?.get("party") as? JsonArray).orEmpty().map { it.jsonObject }.associate { who ->
         who["name"]!!.jsonPrimitive.content to (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
     }
+    fun shown(hand: String) = hand.takeIf { it.endsWith(")") }?.substringAfterLast('(')?.dropLast(1)
     val earlier = handsOf(before)
 
     return handsOf(after).flatMap { (name, hands) ->
-        hands.filterIndexed { hand, said -> earlier[name]?.getOrNull(hand) != said }
-            .filter { it.endsWith(")") }
-            .map { it.substringAfterLast('(').dropLast(1) }
-            .mapNotNull { said ->
-                when {
-                    said.startsWith("recovering, last: ") -> said.removePrefix("recovering, last: ")
-                    said.startsWith("last: ") -> said.removePrefix("last: ")
-                    said == "recovering" -> null
-                    else -> said
-                }
+        hands.mapIndexedNotNull { index, hand ->
+            val now = shown(hand) ?: return@mapIndexedNotNull null
+            val wasRecovering = shown(earlier[name]?.getOrNull(index).orEmpty())?.startsWith("recovering") == true
+            when {
+                now.startsWith("recovering, last: ") -> now.removePrefix("recovering, last: ").takeUnless { wasRecovering }
+                now == "recovering" || now.startsWith("last: ") -> null
+                else -> now
             }
-            .map { "$name $it" }
+        }.map { "$name $it" }
     }
 }
 

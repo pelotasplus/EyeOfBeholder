@@ -42,4 +42,12 @@ class FloorAheadTest {
         assertNull(faceAhead(ahead("doorway with picture 8")))
         assertNull(faceAhead(seen("""{"inSight":[{"ahead":1,"across":0}]}""")))
     }
+
+    @Test
+    fun `the square ahead is counted the way the party face`() {
+        val party = seen("""{"at":{"x":2,"y":6},"facing":"SOUTH"}""")
+
+        assertEquals(TheMap.Square(2, 6), squareOf(party))
+        assertEquals(TheMap.Square(2, 7), aheadOf(party))
+    }
 }

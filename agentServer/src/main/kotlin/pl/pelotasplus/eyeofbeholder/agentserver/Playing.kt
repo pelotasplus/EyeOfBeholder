@@ -353,6 +353,9 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             if (now["level"] != began["level"]) {
                 return Outcome("The party fell to level ${now["level"]} after $waited ms, before stepping.", now)
             }
+            if (now["at"] != began["at"]) {
+                return Outcome("The party were carried to ${squareOf(now)} after $waited ms, before stepping.", now)
+            }
             val floor = floorAhead(now)
             if (floor != null) {
                 sawItCovered = true
@@ -364,10 +367,12 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 val after = observe()
                 val fell = after != null && after["level"] != level
                 val nowhere = after != null && !fell && after["at"] == now["at"]
+                val carried = after != null && !fell && !nowhere && squareOf(after) != aheadOf(now)
                 return Outcome(
                     when {
                         fell -> "Stepped after $waited ms, and fell to another level."
                         nowhere -> "The step after $waited ms went nowhere."
+                        carried -> "Stepped after $waited ms, and was carried to ${squareOf(after!!)} rather than the square ahead."
                         else -> "Stepped after $waited ms."
                     },
                     after,
@@ -488,17 +493,26 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * into a slot first if the slot has since been saved over.
      */
     suspend fun restore(name: String, over: String?): Outcome {
+        // A slot list already on screen was read before the save went back,
+        // so it still shows that slot under what it held.
+        var shownAs = name
         if (home.saveNamed(name) == null) {
             val keptCopy = home.kept(name)
                 ?: return Outcome("No save or checkpoint is called \"$name\"; the kept ones are ${home.checkpoints()}.", observe())
+            val intoAnEmptySlot = home.hasAnEmptySlot()
             home.putBack(keptCopy, over)?.let { return Outcome(it, observe()) }
+            val choices = menuChoices()
+            val stale = if (intoAnEmptySlot) EMPTY_SLOT else over
+            if (stale != null && choices.none { it.equals(name, ignoreCase = true) } && choices.any { it.equals(stale, ignoreCase = true) }) {
+                shownAs = stale
+            }
         }
 
         // A defeated party are put straight into the load slots.
-        if (menuChoices().none { it.equals(name, ignoreCase = true) }) {
+        if (menuChoices().none { it.equals(shownAs, ignoreCase = true) }) {
             openTheSlots(saving = false)?.let { return Outcome(it, observe()) }
         }
-        act(choose(name))?.let { return Outcome("Could not load \"$name\": $it", observe()) }
+        act(choose(shownAs))?.let { return Outcome("Could not load \"$name\": $it", observe()) }
         untilFree()
         return Outcome("Back at \"$name\".", observe())
     }
@@ -639,6 +653,15 @@ internal fun faceAhead(seen: JsonObject): String? =
         ?.get("near")?.jsonPrimitive?.content
         ?.takeIf { it.isNotEmpty() && !it.startsWith("open") && !it.startsWith("doorway") }
 
+internal fun squareOf(seen: JsonObject): TheMap.Square? = seen["at"]?.jsonObject?.let { at ->
+    TheMap.Square(at["x"]!!.jsonPrimitive.int, at["y"]!!.jsonPrimitive.int)
+}
+
+internal fun aheadOf(seen: JsonObject): TheMap.Square? {
+    val facing = seen["facing"]?.jsonPrimitive?.content?.let(TheMap.Facing::valueOf) ?: return null
+    return squareOf(seen)?.seenAt(facing, ahead = 1, across = 0)
+}
+
 /** Whose book is open, by champion slot, or null for none. */
 internal fun openBookOf(seen: JsonObject?): Int? =
     seen?.get("book")?.jsonObject?.get("champion")?.jsonPrimitive?.int
@@ -706,8 +729,12 @@ class AgentHome(val directory: File, private val saves: File) {
     fun checkpoints(): List<String> = checkpointsDirectory.listFiles()?.map { it.nameWithoutExtension }?.sorted().orEmpty()
 
     /** Into an empty slot, or over the slot named [over]. Says why not, or nothing. */
+    fun hasAnEmptySlot(): Boolean = slotFiles().any { !it.exists() }
+
+    private fun slotFiles() = (1..SLOTS).map { File(saves, "slot$it.json") }
+
     fun putBack(kept: File, over: String?): String? {
-        val target = (1..SLOTS).map { File(saves, "slot$it.json") }.firstOrNull { !it.exists() }
+        val target = slotFiles().firstOrNull { !it.exists() }
             ?: over?.let(::saveNamed)
             ?: return "Every slot is taken; give over as the name of a save to put \"${kept.nameWithoutExtension}\" back over."
         saves.mkdirs()

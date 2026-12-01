@@ -16,6 +16,8 @@ class PendingQuestion {
 
     private var waiting: CompletableDeferred<DialogAnswer>? = null
 
+    val isWaiting: Boolean get() = waiting != null
+
     /**
      * Puts a question up with [show] and suspends until it is answered.
      *

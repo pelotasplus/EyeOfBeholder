@@ -151,4 +151,12 @@ class DancingTest {
 
         assertEquals(listOf("PERICLES MISS"), blowsSince(before, after))
     }
+
+    @Test
+    fun `a hand whose recovery ended is not a new blow`() {
+        val before = seen("""{"party":[{"name":"STUMPY","hands":["Short sword (recovering, last: 11)"]}]}""")
+        val after = seen("""{"party":[{"name":"STUMPY","hands":["Short sword (last: 11)"]}]}""")
+
+        assertEquals(emptyList(), blowsSince(before, after))
+    }
 }
