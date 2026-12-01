@@ -133,4 +133,22 @@ class DancingTest {
 
         assertEquals(listOf("PERICLES 11"), freshBlows(after))
     }
+
+    @Test
+    fun `a hand still showing the last round's result is not counted again`() {
+        val before = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Short sword (recovering, last: 6)","+1 Shield"]},
+                {"name":"PERICLES","hands":["talon","Shield"]}
+            ]}""",
+        )
+        val after = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Short sword (recovering, last: 6)","+1 Shield"]},
+                {"name":"PERICLES","hands":["talon (recovering, last: MISS)","Shield"]}
+            ]}""",
+        )
+
+        assertEquals(listOf("PERICLES MISS"), blowsSince(before, after))
+    }
 }

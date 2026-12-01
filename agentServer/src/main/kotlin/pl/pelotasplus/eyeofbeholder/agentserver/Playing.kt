@@ -91,6 +91,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             val now = observe() ?: return Outcome("The game gave no observation.", null)
             if (!somethingInFront(now)) return Outcome(summary("Nothing stands in front after $round rounds", shown), now)
             now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
+            heldInFront(now)?.let { who -> return Outcome(summary("$who is held", shown), now) }
 
             // Checked before the blow: a dance that cannot step aside is a
             // trade of blows, which is the one thing it exists to avoid.
@@ -99,7 +100,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
             act(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
             game.ask("wait", buildJsonObject { put("ms", REPORT_SHOWS) }, within = REPORT_SHOWS + Games.ANSWER_WITHIN)
-            observe()?.let { shown += "round ${round + 1}: " + handReports(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+            observe()?.let { shown += "round ${round + 1}: " + blowsSince(now, it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
 
             if (aside == null) {
                 game.ask("wait", buildJsonObject { put("ms", HANDS_RECOVER) }, within = HANDS_RECOVER + Games.ANSWER_WITHIN)
@@ -130,10 +131,11 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         repeat(rounds) { round ->
             val now = waitForSomethingInFront() ?: return Outcome(summary("Nothing followed after $round rounds", shown), observe())
             now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
+            heldInFront(now)?.let { who -> return Outcome(summary("$who is held", shown), now) }
 
             actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
             wait(REPORT_SHOWS)
-            observe()?.let { shown += "round ${round + 1}: " + handReports(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+            observe()?.let { shown += "round ${round + 1}: " + blowsSince(now, it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
 
             if (!map.safeBehind()) {
                 return Outcome(summary("The square behind is unseen or has had something on its floor, so the party did not back into it", shown), observe())
@@ -559,21 +561,6 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
     private fun somethingWithin(seen: JsonObject, ahead: Int) = squares(seen).any {
         it["ahead"]!!.jsonPrimitive.int <= ahead && (it["monsters"] as? JsonArray)?.isNotEmpty() == true
-    }
-
-    // A hand at rest saying `last:` is telling an older swing, not this round's.
-    private fun handReports(seen: JsonObject): List<String> = party(seen).flatMap { who ->
-        (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
-            .filter { it.endsWith(")") }
-            .map { it.substringAfterLast('(').dropLast(1) }
-            .mapNotNull { said ->
-                when {
-                    said.startsWith("recovering, last: ") -> said.removePrefix("recovering, last: ")
-                    said == "recovering" || said.startsWith("last: ") -> null
-                    else -> said
-                }
-            }
-            .map { "${who["name"]!!.jsonPrimitive.content} $it" }
     }
 
     private fun summary(why: String, shown: List<String>) =

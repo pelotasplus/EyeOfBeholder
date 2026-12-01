@@ -164,5 +164,31 @@ internal fun freshBlows(seen: JsonObject): List<String> =
             .map { "${who["name"]!!.jsonPrimitive.content} $it" }
     }
 
+/**
+ * What the hands showed for a strike made after [before]: a hand that still
+ * says what it said then did not swing this time, whatever its words.
+ */
+internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
+    fun handsOf(seen: JsonObject?) = (seen?.get("party") as? JsonArray).orEmpty().map { it.jsonObject }.associate { who ->
+        who["name"]!!.jsonPrimitive.content to (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+    }
+    val earlier = handsOf(before)
+
+    return handsOf(after).flatMap { (name, hands) ->
+        hands.filterIndexed { hand, said -> earlier[name]?.getOrNull(hand) != said }
+            .filter { it.endsWith(")") }
+            .map { it.substringAfterLast('(').dropLast(1) }
+            .mapNotNull { said ->
+                when {
+                    said.startsWith("recovering, last: ") -> said.removePrefix("recovering, last: ")
+                    said.startsWith("last: ") -> said.removePrefix("last: ")
+                    said == "recovering" -> null
+                    else -> said
+                }
+            }
+            .map { "$name $it" }
+    }
+}
+
 private const val FRONT_RANK = 2
 private val UNABLE = setOf("down", "dead", "paralysed")

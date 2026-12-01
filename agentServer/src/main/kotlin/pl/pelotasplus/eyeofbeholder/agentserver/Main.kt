@@ -397,7 +397,7 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                 tool(
                     "fight",
                     "The front rank strikes at what stands in front, round after round, until nothing does, someone is badly hurt, " +
-                        "a dialogue comes up or the rounds are up; says what each hand showed after each swing (a number is a hit), " +
+                        "a front-rank champion is held, a dialogue comes up or the rounds are up; says what each hand showed after each swing (a number is a hit), " +
                         "then the observation it ended on. Each round strikes, steps aside while the hands recover, and steps back in; " +
                         "it stops if neither side is open, unless stand is set.",
                     properties = buildJsonObject {
