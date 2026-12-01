@@ -47,6 +47,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Blow
 import pl.pelotasplus.eyeofbeholder.data.model.AConeOfCold
 import pl.pelotasplus.eyeofbeholder.data.model.AFanOfFlame
+import pl.pelotasplus.eyeofbeholder.data.model.ALightningColumn
 import pl.pelotasplus.eyeofbeholder.data.model.nimbleness
 import pl.pelotasplus.eyeofbeholder.data.model.BurningHands
 import pl.pelotasplus.eyeofbeholder.data.model.AWallOfForce
@@ -330,6 +331,7 @@ class ViewConeDebugViewModel(
 
     /** The archway standing over the view, while one is opening. */
     private var portalShowing: ThePortal.Showing? = null
+    private var lightningShowing: ALightningColumn? = null
 
     /** The scripts the floor has set off, the front one holding the world. */
     private val playing = ScriptsInTurn(viewModelScope)
@@ -5759,6 +5761,19 @@ class ViewConeDebugViewModel(
          * again for every step of it — which is what the arch is drawn on top
          * of, and what is left when it goes.
          */
+        override suspend fun strikesALightningColumn() {
+            try {
+                repeat(ALightningColumn.FRAMES) {
+                    lightningShowing = ALightningColumn(firstMirrored = Dice.random.roll(1, 2, -1) == 1)
+                    drawViewPort()
+                    hold(ALightningColumn.A_FRAME)
+                }
+            } finally {
+                lightningShowing = null
+                drawViewPort()
+            }
+        }
+
         override suspend fun opensThePortal() {
             val arch = pictureCalled("PORTALA.CPS")
             val through = pictureCalled("PORTALB.CPS")
@@ -6066,6 +6081,7 @@ class ViewConeDebugViewModel(
             sparkling = _state.value.game.sparkling,
             vortex = _state.value.game.vortex,
             flames = _state.value.game.flames,
+            lightning = lightningShowing,
         ).onSuccess { viewPort ->
             drawn = viewPort
             paint(viewPort, sublevel.palette)

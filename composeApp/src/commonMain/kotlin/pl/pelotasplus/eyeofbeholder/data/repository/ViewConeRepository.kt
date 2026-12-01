@@ -2,6 +2,7 @@ package pl.pelotasplus.eyeofbeholder.data.repository
 
 import co.touchlab.kermit.Logger
 import pl.pelotasplus.eyeofbeholder.data.model.AFanOfFlame
+import pl.pelotasplus.eyeofbeholder.data.model.ALightningColumn
 import pl.pelotasplus.eyeofbeholder.data.model.AVortex
 import pl.pelotasplus.eyeofbeholder.data.model.Burst
 import pl.pelotasplus.eyeofbeholder.data.model.ConjuredBolt
@@ -119,6 +120,7 @@ interface ViewConeRepository {
         vortex: AVortex? = null,
         /** And the fan of a burning hands, while one is going off. */
         flames: AFanOfFlame? = null,
+        lightning: ALightningColumn? = null,
     ): Result<ViewPort>
 }
 
@@ -200,6 +202,7 @@ class ViewConeRepositoryImpl(
         sparkling: SparksInTheRoom?,
         vortex: AVortex?,
         flames: AFanOfFlame?,
+        lightning: ALightningColumn?,
     ): Result<ViewPort> {
         // The sublevel is on the line because which one is showing decides
         // what is drawn and what is not, and a trace without it cannot say why
@@ -453,6 +456,13 @@ class ViewConeRepositoryImpl(
 
         // And the flame, for the same reason.
         flames?.let { viewPort.drawFlames(getThrownShapes()) }
+
+        lightning?.let {
+            val piece = getDecorations().cut(
+                ALightningColumn.SHEET_LEFT, ALightningColumn.SHEET_TOP, ALightningColumn.WIDTH, ALightningColumn.HEIGHT,
+            )
+            viewPort.drawLightningColumn(it, piece)
+        }
 
         return Result.success(viewPort)
     }

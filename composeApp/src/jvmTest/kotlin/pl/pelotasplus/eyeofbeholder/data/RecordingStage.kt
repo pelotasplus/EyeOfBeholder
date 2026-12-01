@@ -48,6 +48,11 @@ class RecordingStage(answers: List<Int> = emptyList()) : ScriptStage {
         data class Asked(val question: ScriptQuestion, val answered: DialogAnswer) : Beat
         data object TookTheScreen : Beat
         data object OpenedThePortal : Beat
+        data object StruckALightningColumn : Beat
+    }
+
+    override suspend fun strikesALightningColumn() {
+        beats += Beat.StruckALightningColumn
     }
 
     override fun takesTheParty() {

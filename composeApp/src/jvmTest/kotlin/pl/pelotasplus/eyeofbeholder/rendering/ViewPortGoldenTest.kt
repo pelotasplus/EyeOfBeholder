@@ -64,6 +64,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.Burst
 import pl.pelotasplus.eyeofbeholder.data.model.AFanOfFlame
 import pl.pelotasplus.eyeofbeholder.data.model.AVortex
+import pl.pelotasplus.eyeofbeholder.data.model.ALightningColumn
 import pl.pelotasplus.eyeofbeholder.data.model.ConjuredBolt
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Projectile
@@ -1519,6 +1520,16 @@ class ViewPortGoldenTest {
      * matter of how far off the square is, and shows at some distances and
      * not others.
      */
+    /**
+     * A secret button on the west wall of 7x19, the first picture of its set.
+     * It is drawn as one more stone low in the wall — the bottom middle one,
+     * a shade proud of the rest — which is what keeps it secret.
+     */
+    @Test
+    fun `a secret button is drawn as a stone of its wall`() {
+        checkGolden("level12-secret-button-7x19-west", "LEVEL12.INF", 7, 19, Direction.WEST)
+    }
+
     @Test
     fun `a monster stands on the plate rather than under it`() {
         listOf(14, 13, 12).forEach { y ->
@@ -2594,6 +2605,21 @@ class ViewPortGoldenTest {
             checkGolden(
                 "cone-of-cold-$frame",
                 aVortexOver("LEVEL2.INF", 3, 11, Direction.NORTH, afterFrames = frame),
+            )
+        }
+    }
+
+    /**
+     * The sigil's lightning column on the twelfth floor, struck over the view
+     * from 5x21. Its pieces stack down the middle, each the mirror of the one
+     * above, and a frame starts from either way round.
+     */
+    @Test
+    fun `a lightning column struck down the middle of the view`() {
+        listOf(false, true).forEach { firstMirrored ->
+            checkGolden(
+                "lightning-column-" + if (firstMirrored) "mirrored-first" else "plain-first",
+                aLightningColumnOver("LEVEL12.INF", 5, 21, Direction.NORTH, ALightningColumn(firstMirrored)),
             )
         }
     }
@@ -3842,6 +3868,28 @@ class ViewPortGoldenTest {
      * and fifty sparks land in the same places every run — a swirl made from
      * chance cannot be frozen as a picture otherwise.
      */
+    private fun aLightningColumnOver(
+        level: String,
+        x: Int,
+        y: Int,
+        direction: Direction,
+        column: ALightningColumn,
+    ): ViewPort = runBlocking {
+        val repository = repository()
+        val inf = repository.loadLevel(level).getOrThrow()
+        val sublevel = inf.subLevels[inf.subLevelAt(0, x, y, direction)]
+
+        repository.renderPosition(
+            items = dungeonItems,
+            monsters = inf.monsterInstances,
+            sublevel = sublevel,
+            playerX = x,
+            playerY = y,
+            direction = direction,
+            lightning = column,
+        ).getOrThrow()
+    }
+
     private fun aVortexOver(
         level: String,
         x: Int,

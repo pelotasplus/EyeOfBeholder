@@ -280,6 +280,9 @@ interface ScriptStage {
      */
     suspend fun opensThePortal()
 
+    /** Strike the lightning column down the middle of the view, and hold until it has gone. */
+    suspend fun strikesALightningColumn() = Unit
+
     /**
      * Something the script asked for that nothing here does yet, said in the
      * words a player could repeat back.
@@ -870,6 +873,13 @@ class LevelScriptRunner(
                         "        took the coins off the party, who had them between " +
                             "$before of them"
                     }
+                }
+
+                // over the world as the script has it so far, which is what
+                // the view shows behind it
+                SpecialEvent.DrawLightningColumn -> {
+                    stage.show(state)
+                    stage.strikesALightningColumn()
                 }
 
                 is SpecialEvent -> notYet(

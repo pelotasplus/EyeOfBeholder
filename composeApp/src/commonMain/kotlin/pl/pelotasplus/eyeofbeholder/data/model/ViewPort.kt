@@ -666,6 +666,27 @@ class ViewPort(
         drawIcon(icon, at, and)
     }
 
+    /** Over everything, like the sparks: it is struck over the view, not stood in it. */
+    fun drawLightningColumn(column: ALightningColumn, piece: Cps.ItemIcon) {
+        var index = 0
+        var top = 0
+        while (top < ROWS) {
+            val mirrored = column.mirrored(index)
+            for (y in 0 until piece.h) {
+                for (x in 0 until piece.w) {
+                    val from = if (mirrored) piece.w - 1 - x else x
+                    draw(
+                        ScreenX(ALightningColumn.LEFT + x),
+                        ScreenY(top + y),
+                        palette.colorOrTransparent(piece.pixels[y * piece.w + from]),
+                    )
+                }
+            }
+            index++
+            top += piece.h
+        }
+    }
+
     private fun drawIcon(
         icon: Cps.ItemIcon,
         startX: ScreenX,
