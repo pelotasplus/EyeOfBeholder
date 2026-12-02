@@ -98,6 +98,21 @@ class WhatTheAgentCanDoTest {
     }
 
     @Test
+    fun `the camp waits for a spell to land, so a save cannot keep the spending without the spell`(): Unit = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "detect magic")))
+        assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
+        field.until("the book to open") { field.told.book != null }
+
+        assertNull(field.viewModel.act(AgentAction.BookLine(0)))
+        val camp = field.viewModel.act(AgentAction.Camp)
+        assertTrue(camp?.contains("a spell is still being cast") == true, "the camp opened mid-casting: $camp")
+
+        field.until("the camp to be taken, once the spell has landed") { field.viewModel.act(AgentAction.Camp) == null }
+        field.until("the camp") { field.told.menu?.title == "Camp:" }
+    }
+
+    @Test
     fun `a menu line is chosen by its words`(): Unit = runBlocking {
         val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
 

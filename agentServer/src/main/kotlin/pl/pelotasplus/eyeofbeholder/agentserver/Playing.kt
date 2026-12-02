@@ -526,10 +526,20 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     private suspend fun openTheSlots(saving: Boolean): String? {
         val now = observe() ?: return "The game gave no observation."
         if (now["dialogue"] != null) return "A dialogue is up; answer it first."
-        if (now["menu"] == null) actWhenFree(CAMP)?.let { return "The camp would not open: $it" }
+        if (now["menu"] == null) campWhenFree()?.let { return "The camp would not open: $it" }
         act(choose("Game Options"))?.let { return "Game Options would not open: $it" }
         act(choose(if (saving) "Save Game" else "Load Game"))?.let { return "The slots would not open: $it" }
         return null
+    }
+
+    private suspend fun campWhenFree(): String? {
+        var waited = 0L
+        while (true) {
+            val refused = actWhenFree(CAMP) ?: return null
+            if (STILL_CASTING !in refused || waited >= MOST_A_SWING_HOLDS) return refused
+            wait(POLL)
+            waited += POLL
+        }
     }
 
     private suspend fun leaveTheCamp() {

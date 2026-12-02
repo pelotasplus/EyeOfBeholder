@@ -524,8 +524,12 @@ class ViewConeDebugViewModel(
         if (event is Event.ClickedTheView && openBook != null && casting?.isActive == true &&
             SpellBookLayout.partAt(event.x, event.y) is SpellBookLayout.Part.Line
         ) {
-            return "a spell is still being cast"
+            return SPELL_STILL_BEING_CAST
         }
+
+        // A spell is spent before its sparks and lands after them, so a game
+        // saved in between keeps the spending and loses what it gave.
+        if (event is Event.Camp && casting?.isActive == true) return SPELL_STILL_BEING_CAST
 
         // A party do not move as fast as a key repeats. Four ticks a step is
         // transcribed rather than tuned, and it is what makes stepping round a
@@ -6547,6 +6551,7 @@ class ViewConeDebugViewModel(
 
         private const val BEING_SWUNG_AT = "the party are being swung at"
         private const val STEP_STILL_RUNNING = "the last step is still being taken"
+        private const val SPELL_STILL_BEING_CAST = "a spell is still being cast"
 
         /**
          * The square a floor talks to itself through: a corner of the map
