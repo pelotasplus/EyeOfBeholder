@@ -22,6 +22,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SubLevel
 import pl.pelotasplus.eyeofbeholder.data.model.WallSet
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
 import pl.pelotasplus.eyeofbeholder.data.model.inSight
+import pl.pelotasplus.eyeofbeholder.data.model.levelledClassNames
 import pl.pelotasplus.eyeofbeholder.data.model.showsWhatIsOnIt
 import pl.pelotasplus.eyeofbeholder.data.model.viewWindows
 import pl.pelotasplus.eyeofbeholder.data.model.visibleBlocks
@@ -129,6 +130,8 @@ data class SeenChampion(
     val name: String,
     val hitPoints: String,
     val food: Int,
+    /** Each class levelled in, as the sheet shows it: name, level and experience. */
+    val levels: List<String> = emptyList(),
     val conditions: List<String>,
     /**
      * What each hand holds, and for a moment after a swing what it came to as
@@ -352,6 +355,7 @@ private fun Champion.seen(slot: Int, world: GameState, names: ItemNames?, types:
     name = name,
     hitPoints = "${hitPoints.current}/${hitPoints.max}",
     food = food.value,
+    levels = levelledClassNames.zip(levels) { title, it -> "$title ${it.level}, ${it.experience.count} EXP" },
     conditions = buildList {
         if (deadForGood) add("dead") else if (dead) add("down")
         if (poisoned) add("poisoned")

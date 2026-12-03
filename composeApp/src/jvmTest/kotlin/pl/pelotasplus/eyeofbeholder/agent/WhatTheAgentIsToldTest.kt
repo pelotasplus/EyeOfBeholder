@@ -5,6 +5,7 @@ import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.ThePlayField
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
+import pl.pelotasplus.eyeofbeholder.data.model.ClassLevel
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
@@ -24,6 +25,25 @@ class WhatTheAgentIsToldTest {
         field.opened(level, at, facing)
         field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
         requireNotNull(field.viewModel.observation())
+    }
+
+    /** A kill is told only by the experience it brings, so every class a champion has is told with its own. */
+    @Test
+    fun `each champion is told the level and experience of every class, as the sheet shows them`() = runBlocking {
+        val field = ThePlayField()
+        field.opened("LEVEL12.INF", Location(7, 13), Direction.NORTH)
+        field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+        val told = requireNotNull(field.viewModel.observation()).party
+
+        field.viewModel.state.value.game.champions.forEachIndexed { slot, champion ->
+            if (!champion.inTheParty) return@forEachIndexed
+            val lines = told.single { it.slot == slot }.levels
+            assertEquals(champion.levels.size, lines.size, "${champion.name}: $lines")
+            lines.zip(champion.levels).forEach { (line: String, kept: ClassLevel) ->
+                assertTrue(line.endsWith(" ${kept.level}, ${kept.experience.count} EXP"), "${champion.name}: $line")
+                assertTrue(line.substringBeforeLast(" ${kept.level},").isNotBlank(), "${champion.name}: no class in $line")
+            }
+        }
     }
 
     /** `level12-plate-7x13-north`: a guardian two squares off, facing the party, on a plate, a wall behind it. */
