@@ -537,30 +537,30 @@ object WhoTheMonsterReaches {
         dice: Dice = Dice.random,
     ): List<PartySlot> {
         val group = GROUPS[partyFacing.ordinal * SIDES + monsterFacing.ordinal] * (SLOTS * 2)
-        val half = if (nearerSide(monsterFacing, monsterPlace, dice)) 0 else SLOTS
+        val half = if (takesTheFirstHalf(monsterFacing, monsterPlace, dice)) 0 else SLOTS
 
         return REACHED_IN_ORDER.subList(group + half, group + half + SLOTS).map(::PartySlot)
     }
 
     /**
-     * Whether a monster stands on the half of its square nearer the party, and
-     * so reaches the near pair of them first.
+     * Which of the two orders a monster reaches the party in.
      *
-     * A corner decides it: the monster is on one side or the other and its arm
-     * comes down that side every time. Something standing in the middle is on
-     * neither, and it is decided afresh for every blow — which is why one
-     * large thing on its own does not simply grind down whoever happens to
-     * stand on the right of the front rank.
+     * A corner decides it, the same way every blow, and the arm comes down
+     * across the monster's body: one on the party's left reaches the right of
+     * them first. That looks backwards and is not a slip — the order is data,
+     * and turning it round moves which champion a cornered monster grinds down.
+     * Something standing in the middle is on neither side, and it is decided
+     * afresh for every blow.
      */
-    private fun nearerSide(facing: Direction, place: SquarePlace, dice: Dice): Boolean {
+    private fun takesTheFirstHalf(facing: Direction, place: SquarePlace, dice: Dice): Boolean {
         if (place == SquarePlace.MIDDLE) return dice.roll(1, 2, -1) == 0
         if (!place.onTheFloor) return true
-        return NEARER[facing.ordinal * SIDES + place.ordinal] == 0
+        return HALF[facing.ordinal * SIDES + place.ordinal] == 1
     }
 
     /**
      * Whether a monster on that corner can reach the party's square at all.
-     * A separate table from [NEARER], and the one that keeps something
+     * A separate table from [HALF], and the one that keeps something
      * tucked into a far corner out of the fight.
      */
     fun armIsLongEnough(facing: Direction, place: SquarePlace): Boolean =
@@ -582,8 +582,8 @@ object WhoTheMonsterReaches {
         3, 0, 1, 2,
     )
 
-    /** Which half of it, by the monster's facing against where it stands. */
-    private val NEARER = listOf(
+    /** Which half of it, by the monster's facing against where it stands: 1 is the first. */
+    private val HALF = listOf(
         0, 1, 0, 1,
         0, 0, 1, 1,
         1, 0, 1, 0,
