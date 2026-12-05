@@ -101,13 +101,11 @@ data class ThrownSpell(
 
     companion object {
         /**
-         * How practised anything read out of a scroll or a wand is, whoever
-         * is holding it.
+         * How practised anything read out of a scroll or a wand is while it
+         * is being read, whoever is holding it.
          *
-         * The words do the work rather than the reader, so a fighter with a
-         * scroll throws exactly what a ninth-level mage would. It is what
-         * makes a scroll worth carrying to somebody who could never learn the
-         * spell.
+         * Only while it is being read: a spell that flies lands afterwards at
+         * the reader's own mage level.
          */
         const val AS_READ_FROM_A_SCROLL = 9
 

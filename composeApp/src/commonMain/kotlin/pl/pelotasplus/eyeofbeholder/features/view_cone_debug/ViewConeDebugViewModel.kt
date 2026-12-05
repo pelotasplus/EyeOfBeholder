@@ -5054,7 +5054,7 @@ class ViewConeDebugViewModel(
         spend(whose, spell, from)
         sayWhatGaveThemAway(beforeTheWords)
 
-        spell.throws?.let { thrown -> loose(whose, thrown, level) }
+        spell.throws?.let { thrown -> loose(whose, thrown, landsAt(whose, from, level)) }
 
         // Read last, because reading it is what may take it out of the hand.
         readOut(whose, from)
@@ -5171,6 +5171,19 @@ class ViewConeDebugViewModel(
         is CastFrom.TheBook -> _state.value.game.championIn(whose)
             ?.let { SpellBook.casterLevel(it, from.discipline) }
             ?: 1
+    }
+
+    /**
+     * How practised a spell is where it lands, which for a scroll is not how
+     * it was read: the ninth level lasts only as long as the reading, and
+     * what it threw lands afterwards as hard as the reader's own mage level
+     * makes it — once over for a reader who is no mage at all.
+     */
+    private fun landsAt(whose: PartySlot, from: CastFrom, castAt: Int): Int = when (from) {
+        is CastFrom.AScroll -> _state.value.game.championIn(whose)
+            ?.let { SpellBook.casterLevel(it, Discipline.MAGE) }
+            ?: 1
+        is CastFrom.TheBook -> castAt
     }
 
     /**
@@ -5397,10 +5410,7 @@ class ViewConeDebugViewModel(
      * drawn down the middle whoever cast it — but it is what decides who a
      * spell that takes either side comes back through.
      *
-     * How hard it lands is [casterLevel]'s doing: a champion's own from their
-     * book, and a ninth level's out of a scroll or a wand however new the
-     * champion holding it — which is why a scroll is worth carrying to
-     * somebody who could never learn the spell.
+     * How hard it lands is [casterLevel]'s doing, see [landsAt].
      */
     private fun loose(whose: PartySlot, thrown: ThrownSpell, casterLevel: Int) {
         val party = _state.value.game.party

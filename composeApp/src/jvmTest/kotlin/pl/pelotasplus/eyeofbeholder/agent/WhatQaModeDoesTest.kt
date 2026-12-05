@@ -7,6 +7,8 @@ import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.ThePlayField
 import pl.pelotasplus.eyeofbeholder.data.model.CarrySlot
+import pl.pelotasplus.eyeofbeholder.data.model.CharacterClass
+import pl.pelotasplus.eyeofbeholder.data.model.Projectile
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.ThrownSpell
@@ -428,6 +430,26 @@ class WhatQaModeDoesTest {
                 agentTime.advance(20)
             }
         }
+    }
+
+    /** A scroll is read at ninth level, but what it throws lands at the reader's own mage level. */
+    @Test
+    fun `a fireball read off a scroll lands at the reader's own mage level`() = runBlocking {
+        val field = field("LEVEL4.INF", Location(18, 14), Direction.NORTH)
+        delay(THE_OPENING)
+        val mageLevel = requireNotNull(field.viewModel.state.value.game.champions[THE_MAGE].levelIn(CharacterClass.MAGE))
+        assertTrue(mageLevel != ThrownSpell.AS_READ_FROM_A_SCROLL, "the mage reads at the scroll's own level")
+
+        field.read(Spell.FIREBALL)
+
+        var times: Int? = null
+        field.until("the fireball") {
+            times = field.viewModel.state.value.game.inFlight
+                .firstOrNull { it.thrownBy == Projectile.Thrower.AChampion(PartySlot(THE_MAGE)) }
+                ?.harm?.times
+            times != null
+        }
+        assertEquals(mageLevel, times)
     }
 
     /** A scroll of [spell] swapped into the mage's free hand and read. */
