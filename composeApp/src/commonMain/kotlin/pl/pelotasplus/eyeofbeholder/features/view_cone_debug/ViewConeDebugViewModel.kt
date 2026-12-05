@@ -3213,7 +3213,9 @@ class ViewConeDebugViewModel(
                 // A blow coming down at the party holds the rest of the floor
                 // still: their turns wait rather than being lost, so nothing
                 // else swings until this one lands. The swing above still runs.
-                val theirTurn = if (_state.value.game.pinnedByASwing) {
+                // A script hands back its own copy of the world when it ends,
+                // so a blow landed while it waits would be undone.
+                val theirTurn = if (_state.value.game.pinnedByASwing || playing.running) {
                     emptyList()
                 } else {
                     untilTheirTurn.indices.filter { group ->
