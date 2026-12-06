@@ -383,6 +383,12 @@ class ViewConeDebugViewModel(
     private var fighting: Job? = null
 
     /**
+     * Kept here rather than by [fighting], which stops for every menu and box:
+     * a floor's clock waits out a pause and goes on from where it was.
+     */
+    private val floorClocks = FloorClocks()
+
+    /**
      * How much of the party's own step is still to run.
      *
      * Not in the world, for all that it is the world it holds up: a script is
@@ -1353,6 +1359,7 @@ class ViewConeDebugViewModel(
                             }
                         }
                     inf.groupTurns?.let { groupTurnsKept = it }
+                    floorClocks.startAfresh(inf.subLevels[showing].scriptTimers)
                     scriptRunner = LevelScriptRunner(
                         script = inf.script,
                         level = arrivingAt,
@@ -3159,11 +3166,6 @@ class ViewConeDebugViewModel(
             // which is what stops a pair of monsters moving as one body.
             val untilTheirTurn = WHEN_EACH_GROUP_STARTS.toIntArray()
             var untilTheNextFrame = A_SWING_FRAME.value
-
-            // And the floor's own clocks, which belong to the sublevel rather
-            // than to the fight: they are wound from here because this is the
-            // only thing that ticks.
-            val floorClocks = FloorClocks(timersHere())
 
             // Ticks since this fight started, so the log reads as a rhythm
             // rather than as a pile of unrelated lines. The party stamp their

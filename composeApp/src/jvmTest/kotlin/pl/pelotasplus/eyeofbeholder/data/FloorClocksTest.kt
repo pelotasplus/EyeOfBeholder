@@ -112,6 +112,19 @@ class FloorClocksTest {
         assertEquals(listOf(listOf(A_SQUARE)), clocks.run(steps = 1))
     }
 
+    /** Arriving on a floor, out of a save or down the stairs, is a fresh start. */
+    @Test
+    fun `arriving again winds the same clocks back to full`() {
+        val clocks = FloorClocks(listOf(clockOn(A_SQUARE, every = 6)))
+        clocks.run(steps = 2)
+        clocks.startAfresh(listOf(clockOn(A_SQUARE, every = 6)))
+
+        assertEquals(
+            listOf(emptyList(), emptyList(), listOf(A_SQUARE)),
+            clocks.run(steps = 3),
+        )
+    }
+
     @Test
     fun `a floor with no clocks does nothing`() {
         assertEquals(List(5) { emptyList<Location>() }, FloorClocks().run(steps = 5))
