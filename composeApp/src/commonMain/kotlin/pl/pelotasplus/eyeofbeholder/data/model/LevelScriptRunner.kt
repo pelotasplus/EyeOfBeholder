@@ -607,11 +607,13 @@ class LevelScriptRunner(
                 // as well as what was asked — a floor that quietly makes
                 // nothing looks exactly like a floor that was never told to.
                 is CreateMonster -> {
-                    val before = state.monsters.map { it.index }.toSet()
+                    // A full floor hands the new one the slot of one it took
+                    // away, so the slot number alone does not tell them apart.
+                    val before = state.monsters.toSet()
                     state = state.monsterCreated(token, subLevel, kinds, dice, level)
 
                     say {
-                        val made = state.monsters.firstOrNull { it.index !in before }
+                        val made = state.monsters.firstOrNull { it !in before }
                         if (made == null) {
                             "        nothing was made: no room on ${token.location.xy}"
                         } else {
