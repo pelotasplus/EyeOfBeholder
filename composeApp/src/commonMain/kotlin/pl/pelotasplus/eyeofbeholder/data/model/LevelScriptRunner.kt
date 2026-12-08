@@ -11,8 +11,12 @@ import pl.pelotasplus.eyeofbeholder.data.model.script.Dialog
 import pl.pelotasplus.eyeofbeholder.data.model.script.Encounter
 import pl.pelotasplus.eyeofbeholder.data.model.script.End
 import pl.pelotasplus.eyeofbeholder.data.model.script.Eval
+import pl.pelotasplus.eyeofbeholder.data.model.script.GiveExperience
 import pl.pelotasplus.eyeofbeholder.data.model.script.GoSub
 import pl.pelotasplus.eyeofbeholder.data.model.script.Goto
+import pl.pelotasplus.eyeofbeholder.data.model.script.IdentifyItems
+import pl.pelotasplus.eyeofbeholder.data.model.script.NoOp
+import pl.pelotasplus.eyeofbeholder.data.model.script.StealItem
 import pl.pelotasplus.eyeofbeholder.data.model.script.Launcher
 import pl.pelotasplus.eyeofbeholder.data.model.script.CloseDoor
 import pl.pelotasplus.eyeofbeholder.data.model.script.Message
@@ -392,6 +396,8 @@ class LevelScriptRunner(
     /** What each kind of item is, for the questions a script asks about one. */
     private val itemTypes: ItemTypes? = null,
     private val dice: Dice = Dice.random,
+    /** Whose script this is, where the two games' rules part. */
+    private val game: GameTitle = GameTitle.EOB2,
 ) {
 
     /**
@@ -607,6 +613,12 @@ class LevelScriptRunner(
                 // as well as what was asked — a floor that quietly makes
                 // nothing looks exactly like a floor that was never told to.
                 is CreateMonster -> {
+                    if (game == GameTitle.EOB1) {
+                        notYet(token, "a monster of the first game", "nothing is made")
+                        index++
+                        continue
+                    }
+
                     // A full floor hands the new one the slot of one it took
                     // away, so the slot number alone does not tell them apart.
                     val before = state.monsters.toSet()
@@ -637,12 +649,16 @@ class LevelScriptRunner(
                         overrides = token.overrides,
                     )
 
-                    ItemDestination.IntoTheHand -> state.itemCopiedIntoTheHand(
-                        copyOf = token.copyOf,
-                        level = level,
-                        place = cornerOfTwo(),
-                        overrides = token.overrides,
-                    )
+                    // The first game makes nothing for a hand that is full;
+                    // the second puts it down at the party's feet instead.
+                    ItemDestination.IntoTheHand ->
+                        if (game == GameTitle.EOB1 && state.inHand.isSomething) state
+                        else state.itemCopiedIntoTheHand(
+                            copyOf = token.copyOf,
+                            level = level,
+                            place = cornerOfTwo(),
+                            overrides = token.overrides,
+                        )
 
                     ItemDestination.Underfoot -> state.itemCopied(
                         copyOf = token.copyOf,
@@ -898,8 +914,10 @@ class LevelScriptRunner(
                     stage.takesTheParty()
 
                     when (token) {
+                        // The numbers name the second game's people, so a
+                        // first-game meeting must never look them up.
                         is Encounter.NpcSequence -> {
-                            val meeting = NpcMeeting.called(token.npc)
+                            val meeting = if (game == GameTitle.EOB1) null else NpcMeeting.called(token.npc)
 
                             if (meeting == null) {
                                 notYet(token, "this meeting", "it counts as seen anyway")
@@ -992,6 +1010,11 @@ class LevelScriptRunner(
                 is ClearFlag -> notYet(token, "this flag", "nothing is cleared")
 
                 is SetWall -> notYet(token, "this wall", "the wall is left as it was")
+
+                is GiveExperience -> state = state.partyEarns(token.points, dice)
+                is StealItem -> notYet(token, "a thing taken from a champion", "nothing is taken")
+                IdentifyItems -> notYet(token, "identifying the party's things", "nothing is identified")
+                is NoOp -> Unit
             }
             index++
         }
@@ -1536,7 +1559,7 @@ class LevelScriptRunner(
                     push(ConditionValue.of(state.inHand.value))
 
                 is Conditional.IsMonsterAtLocation.BlockFlags ->
-                    push(ConditionValue.of(state.monstersOn(token.location)))
+                    push(ConditionValue.of(state.monstersOn(token.location) and token.mask))
 
                 // What is lying about on a square, which is how a plate set
                 // into the floor knows it has been weighted down — and how the

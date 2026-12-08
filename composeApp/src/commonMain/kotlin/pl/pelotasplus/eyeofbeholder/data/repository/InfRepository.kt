@@ -42,6 +42,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.script.Damage
 import pl.pelotasplus.eyeofbeholder.data.model.script.Dialog
 import pl.pelotasplus.eyeofbeholder.data.model.script.Encounter
 import pl.pelotasplus.eyeofbeholder.data.model.script.End
+import pl.pelotasplus.eyeofbeholder.data.model.script.Eob1Script
 import pl.pelotasplus.eyeofbeholder.data.model.script.Eval
 import pl.pelotasplus.eyeofbeholder.data.model.script.GoSub
 import pl.pelotasplus.eyeofbeholder.data.model.script.Goto
@@ -137,8 +138,7 @@ class InfRepositoryImpl(
 
     override suspend fun loadScript(name: String): Result<List<Script>> {
         if (game == GameTitle.EOB1) {
-            Logger.w(TAG) { "EoB1 level scripts are not read yet: $name" }
-            return Result.success(emptyList())
+            return loadInf(name).map { it.script }
         }
         return runCatching {
             val decompressed = resourceRepository.decompressResource("files/$name").bytes
@@ -274,7 +274,7 @@ class InfRepositoryImpl(
      * differently from the second game's:
      *
      * ```
-     * u16        where the script begins (not read yet)
+     * u16        where the trigger table is, which is where the script ends
      * 12 bytes   maze file name
      * 12 bytes   wall set name: its .VMP, .VCN and .PAL
      * 12 bytes   unused here
@@ -285,10 +285,12 @@ class InfRepositoryImpl(
      * pairs      monster timers: slot and interval, until 0xFF
      * 30 × 14    the monsters the level starts with
      * u16 + …    decorations, as in the second game but with 12-byte names
+     * …          the script and its triggers, read by [Eob1Script]
      * ```
      *
-     * Only what draws the walls and doors is kept: the monsters and the script
-     * are not read yet, and say so.
+     * The timer mode's lowest bit calls the square at 0x0 every so many ticks,
+     * and the next one every so many steps. The monsters are not read yet, and
+     * say so.
      */
     private suspend fun decodeEob1Inf(name: String, bytes: UByteArray): Inf {
         val levelNumber = name.replace("LEVEL", "").replace(".INF", "").toInt()
@@ -299,15 +301,21 @@ class InfRepositoryImpl(
         val wallSet = reader.readString(EOB1_NAME_LENGTH).uppercase()
         reader.skip(EOB1_NAME_LENGTH)
         val doorHeader = Eob1DoorHeader(first = readEob1Door(reader, 0), second = readEob1Door(reader, 1))
-        reader.skip(EOB1_SCRIPT_TIMER)
-        val stepsUntilScriptCall = reader.readU16LE()
+        val timerMode = reader.readU8()
+        val timerTicks = reader.readU16LE()
+        val steps = reader.readU16LE()
         reader.skip(EOB1_MONSTER_SHEETS * (1 + EOB1_NAME_LENGTH))
         while (reader.readU8() != 0xFF) reader.readU8()
         reader.skip(EOB1_STARTING_MONSTERS * EOB1_STARTING_MONSTER_SIZE)
 
         val decorations = readDecorations(reader, EOB1_NAME_LENGTH)
+        val scripted = Eob1Script.read(bytes, scriptStart = reader.offset)
 
-        Logger.w(TAG) { "EoB1 monsters and scripts are not read yet: $name" }
+        Logger.w(TAG) { "EoB1 monsters are not read yet: $name" }
+        if (timerMode and EOB1_EVERY_SO_MANY_TICKS != 0 && timerTicks != 0) {
+            Logger.w(TAG) { "$name calls its square at 0x0 every $timerTicks ticks, and a level's own timer is not written yet" }
+        }
+        val stepsUntilScriptCall = if (timerMode and EOB1_EVERY_SO_MANY_STEPS != 0) steps else 0
 
         val subLevel = SubLevel(
             level = levelNumber,
@@ -326,7 +334,13 @@ class InfRepositoryImpl(
             doorGeometry = eob1DoorGeometry(levelNumber),
         )
 
-        return Inf(name = name, subLevels = listOf(subLevel), script = emptyList(), messages = emptyList())
+        return Inf(
+            name = name,
+            subLevels = listOf(subLevel),
+            script = scripted.script,
+            messages = scripted.messages,
+            triggers = scripted.triggers,
+        )
     }
 
     /**
@@ -856,7 +870,8 @@ class InfRepositoryImpl(
         const val EOB1_NO_DOOR = 0xFF
         const val EOB1_DOOR_SIZES = 3
         const val EOB1_DOOR_SHEET = "DOOR.CPS"
-        const val EOB1_SCRIPT_TIMER = 3
+        const val EOB1_EVERY_SO_MANY_TICKS = 0b01
+        const val EOB1_EVERY_SO_MANY_STEPS = 0b10
         const val EOB1_MONSTER_SHEETS = 2
         const val EOB1_STARTING_MONSTERS = 30
         const val EOB1_STARTING_MONSTER_SIZE = 14

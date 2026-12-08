@@ -3,12 +3,17 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.agent.AgentAction
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.FloorReach
+import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.Maz
+import pl.pelotasplus.eyeofbeholder.data.model.PaletteIndex
 import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
+import pl.pelotasplus.eyeofbeholder.data.model.canBeWalkedOnto
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemTypesRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -16,16 +21,13 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.features.view_cone_debug.ViewConeDebugViewModel.Event
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * The first game's first floor, walked: out of the corridor the party start
- * in, up to the door that shuts them in, picking up what lies on the way, and
- * through the first door they can work themselves.
- *
- * The door that shuts them in has no button: what opens it is the level's
- * script, which is not read yet, so the door with a button is reached by
- * standing in front of it.
+ * in, up to the door that shuts them in, picking up what lies on the way, the
+ * lever that opens that door, and through the first door with a button.
  */
 @Category(NeedsGameData::class)
 class Eob1FirstStepsTest {
@@ -131,6 +133,117 @@ class Eob1FirstStepsTest {
         }
     }
 
+    /**
+     * The lever on the wall west of the shut door, thrown from 13x14: the
+     * door slides open, the party are paid 800 the first time, and thrown
+     * back it shuts the door again for nothing.
+     */
+    @Test
+    fun `the lever beside the door opens it`() = runBlocking {
+        val field = ThePlayField(game)
+        try {
+            field.opened(game.startingLevel, Location(13, 14), Direction.NORTH)
+            field.until("the party") { field.viewModel.state.value.game.champions.any { it.inTheParty } }
+            val before = field.viewModel.state.value.game
+
+            val states = mutableListOf(field.doorState(SHUT_IN_BY))
+            assertNull(field.viewModel.act(AgentAction.TouchWall))
+            field.until("the door to open") {
+                field.doorState(SHUT_IN_BY).also { if (it != states.last()) states += it } == OPEN
+            }
+            val opened = field.viewModel.state.value.game
+
+            assertEquals(SHUT, states.first())
+            assertEquals(states.sorted(), states, "the door went back on itself: $states")
+            assertTrue(opened.isLevelFlagSet(1, FlagBit(1)))
+            assertEquals(paid(before, 800), experience(opened))
+
+            assertNull(field.viewModel.act(AgentAction.TouchWall))
+            field.until("the door to shut") { field.doorState(SHUT_IN_BY) == SHUT }
+            assertEquals(experience(opened), experience(field.viewModel.state.value.game))
+        } finally {
+            field.leave()
+        }
+    }
+
+    /** Whatever is first taken from or put on 14x14 pays 400, and only once. */
+    @Test
+    fun `the first thing taken at 14x14 pays once`() = runBlocking {
+        val field = ThePlayField(game)
+        try {
+            field.opened(game.startingLevel, Location(14, 14), Direction.NORTH)
+            field.until("the party") { field.viewModel.state.value.game.champions.any { it.inTheParty } }
+            val before = field.viewModel.state.value.game
+
+            field.viewModel.onEvent(Event.ClickedTheView(OWN_RIGHT_X, OWN_RIGHT_Y))
+            field.until("something in hand") { field.viewModel.state.value.game.inHand.isSomething }
+            field.until("the pay") { field.viewModel.state.value.game.isLevelFlagSet(1, FlagBit(4)) }
+            val taken = field.viewModel.state.value.game
+
+            assertEquals(paid(before, 400), experience(taken))
+
+            field.viewModel.onEvent(Event.ClickedTheView(OWN_RIGHT_X, OWN_RIGHT_Y))
+            field.until("the hand empty") { !field.viewModel.state.value.game.inHand.isSomething }
+            field.viewModel.onEvent(Event.ClickedTheView(OWN_RIGHT_X, OWN_RIGHT_Y))
+            field.until("something in hand again") { field.viewModel.state.value.game.inHand.isSomething }
+            field.waitedOut()
+            assertEquals(experience(taken), experience(field.viewModel.state.value.game))
+        } finally {
+            field.leave()
+        }
+    }
+
+    /** Stepping onto 25x19 the party are told of the smell, in ink 2, the first time only. */
+    @Test
+    fun `a smell is told on the way in`() = runBlocking {
+        val (from, facing) = wayInto(SMELLY)
+        val field = ThePlayField(game)
+        try {
+            field.opened(game.startingLevel, from, facing)
+            field.until("the party") { field.viewModel.state.value.game.champions.any { it.inTheParty } }
+            assertEquals(SMELLY to facing, field.stepped(Event.MoveForward))
+            field.until("the smell") { field.smells().isNotEmpty() }
+
+            assertEquals(listOf(PaletteIndex(2)), field.smells().map { it.colour })
+
+            assertEquals(from to facing, field.stepped(Event.MoveBackwards))
+            assertEquals(SMELLY to facing, field.stepped(Event.MoveForward))
+            assertEquals(1, field.smells().size)
+        } finally {
+            field.leave()
+        }
+    }
+
+    /** A square beside [to] the party can step from into [to] and back, and the way to face. */
+    private suspend fun wayInto(to: Location): Pair<Location, Direction> {
+        val field = ThePlayField(game)
+        try {
+            field.opened(game.startingLevel, game.startingAt, game.startingFacing)
+            val floor = field.viewModel.state.value.inf!!.subLevels.first()
+            return Direction.entries.map { it.opposite.oneStepFrom(to) to it }.first { (from, facing) ->
+                floor.canBeWalkedOnto(field.wall(to, facing.wallSideFacingBack)) &&
+                    floor.canBeWalkedOnto(field.wall(from, facing.opposite.wallSideFacingBack))
+            }
+        } finally {
+            field.leave()
+        }
+    }
+
+    private val Direction.opposite get() = turnedBy(2)
+
+    private fun ThePlayField.smells() =
+        viewModel.state.value.messages.filter { it.text == "it smells terrible here." }
+
+    private fun experience(world: GameState) =
+        world.champions.filter { it.inTheParty }.map { champion -> champion.levels.map { it.experience.count } }
+
+    /** An equal share for each champion standing, split again over their classes. */
+    private fun paid(before: GameState, points: Long): List<List<Long>> {
+        val standing = before.champions.filter { it.inTheParty }
+        val share = points / standing.size
+        return standing.map { champion -> champion.levels.map { it.experience.count + share / champion.levels.size } }
+    }
+
     private suspend fun ThePlayField.started() {
         opened(game.startingLevel, game.startingAt, game.startingFacing)
         until("the party") { viewModel.state.value.game.champions.any { it.inTheParty } }
@@ -151,11 +264,12 @@ class Eob1FirstStepsTest {
     private fun ThePlayField.wall(at: Location, side: WallSide) =
         viewModel.state.value.game.wall(1, at, side)
 
-    private fun ThePlayField.doorState() =
-        (wall(Location(16, 11), WallSide.SOUTH) as Maz.WallType.Door).state
+    private fun ThePlayField.doorState(at: Location = Location(16, 11)) =
+        (wall(at, WallSide.SOUTH) as Maz.WallType.Door).state
 
     private companion object {
         val SHUT_IN_BY = Location(14, 13)
+        val SMELLY = Location(25, 19)
 
         /** The middle of the floor the party stand on, right of centre. */
         const val OWN_RIGHT_X = 130

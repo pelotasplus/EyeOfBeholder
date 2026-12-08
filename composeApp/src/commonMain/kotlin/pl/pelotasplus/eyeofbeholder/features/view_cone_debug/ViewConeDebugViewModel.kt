@@ -1398,6 +1398,7 @@ class ViewConeDebugViewModel(
                         subLevel = showing,
                         kinds = inf.subLevels[showing].monsters,
                         itemTypes = itemTypes,
+                        game = game,
                     )
                     _state.update {
                         val was = it.game.party

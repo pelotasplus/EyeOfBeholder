@@ -206,13 +206,6 @@ class ViewConeRepositoryImpl(
         flames: AFanOfFlame?,
         lightning: ALightningColumn?,
     ): Result<ViewPort> {
-        // The sublevel is on the line because which one is showing decides
-        // what is drawn and what is not, and a trace without it cannot say why
-        // something in the maze never appeared.
-        Logger.d(TAG) {
-            "Render position $playerX x $playerY level ${sublevel.level}.${sublevel.index}"
-        }
-
         val viewPort = ViewPort(
             vmp = sublevel.vmp,
             vcn = sublevel.vcn,
@@ -905,8 +898,6 @@ class ViewConeRepositoryImpl(
         }
 
         for ((slot, item) in itemsHere) {
-            Logger.d(TAG) { "drawItem icon=${item.icon} at ($mazX, $mazY) ${item.place} block=$square" }
-
             val nudge = nudgeOf(slot)
 
             when {

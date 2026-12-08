@@ -118,8 +118,11 @@ sealed interface Conditional {
         /**
          * Check block flags at a location.
          * First byte is -1 (0xFF), then reads u16 location.
+         *
+         * [mask] is which bits of the square's monster count are asked
+         * about: all three, or, in the first game, only the lowest.
          */
-        data class BlockFlags(val location: Location) : IsMonsterAtLocation()
+        data class BlockFlags(val location: Location, val mask: Int = ALL_THREE_BITS) : IsMonsterAtLocation()
 
         /**
          * Count specific monsters.
@@ -145,6 +148,9 @@ sealed interface Conditional {
                     CountMonsters(monsterIds = monsterIds)
                 }
             }
+
+            const val ALL_THREE_BITS = 0b111
+            const val THE_LOWEST_BIT = 0b001
         }
     }
 
