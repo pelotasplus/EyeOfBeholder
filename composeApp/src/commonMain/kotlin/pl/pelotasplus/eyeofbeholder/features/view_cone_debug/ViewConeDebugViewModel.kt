@@ -4481,8 +4481,7 @@ class ViewConeDebugViewModel(
      * The world as the script has it, with the party as they now stand.
      *
      * A script is handed the world when it starts and gives it back when it
-     * ends, so anything the player did meanwhile is in neither copy — and the
-     * party are the one thing the player can move while a script runs. Taking
+     * ends, so anything the player did meanwhile is in neither copy. Taking
      * the script's walls and the player's party is what keeps a step made
      * while a door swung from being undone when the door finishes.
      *
@@ -4491,6 +4490,24 @@ class ViewConeDebugViewModel(
      */
     private fun GameState.withWhoeverStandsThere(live: GameState): GameState =
         if (scriptHasTheParty) this else copy(party = live.party)
+
+    /**
+     * The world as the script has it, with each champion it did not touch as
+     * they are now.
+     *
+     * A champion changes while a script runs as readily as the party move —
+     * a mouthful eaten, a potion drunk, a spell learnt — and giving back the
+     * copy the script started from would undo it. A champion the script did
+     * change is the script's, since what it did to them is the point of it.
+     */
+    private fun GameState.withChampionsItLeftAlone(began: GameState, live: GameState): GameState {
+        if (champions.size != began.champions.size || live.champions.size != began.champions.size) return this
+        return copy(
+            champions = champions.mapIndexed { slot, left ->
+                if (left == began.champions[slot]) live.champions[slot] else left
+            },
+        )
+    }
 
     /**
      * A spell read off a scroll or out of a champion's book — see [CastFrom] —
@@ -4972,14 +4989,22 @@ class ViewConeDebugViewModel(
             .forEach { at ->
                 Logger.d(TAG) { "Something is already standing on $at" }
 
+                val began = _state.value.game
                 val run = runner.onEvent(
                     triggers = inf.triggers,
                     event = ScriptEvent.A_MONSTER_ARRIVED,
-                    state = _state.value.game,
+                    state = began,
                     stage = stage,
                     at = at,
                 )
-                _state.update { it.copy(game = run.state) }
+                _state.update {
+                    it.copy(
+                        game = run.state
+                            .withWhoeverStandsThere(it.game)
+                            .withChampionsItLeftAlone(began, it.game)
+                            .asAScriptLeaves(it.game),
+                    )
+                }
             }
     }
 
@@ -5009,10 +5034,11 @@ class ViewConeDebugViewModel(
 
         playing.next {
             scriptHasTheParty = false
+            val began = _state.value.game
             val run = runner.onEvent(
                 triggers = inf.triggers,
                 event = event,
-                state = _state.value.game,
+                state = began,
                 stage = stage,
                 at = at,
                 used = used,
@@ -5031,6 +5057,7 @@ class ViewConeDebugViewModel(
                 it.copy(
                     game = run.state
                         .withWhoeverStandsThere(it.game)
+                        .withChampionsItLeftAlone(began, it.game)
                         .asAScriptLeaves(it.game)
                         .blowsShown(run.hurt),
                     dialog = null,
