@@ -20,6 +20,7 @@ class Flight(
     // What a spell does where it arrives. Without it a spell crosses the room
     // and stops, which is every spell's picture and none of its point.
     private val landing: WhereASpellLands? = null,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
     /**
      * What one step came to: the world after it, the squares something flew
@@ -673,8 +674,8 @@ private val atEachQuarter = listOf(
             return false
         }
 
-        val bonus = champion.abilities.dexterityToHitBonus + (weapon?.value ?: 0)
-        val needed = champion.needsToHit(kind?.armorClass ?: 0) - bonus
+        val bonus = champion.abilities.dexterityToHitBonus + rules.aimGivenBy(weapon)
+        val needed = champion.needsToHit(kind?.armorClass ?: 0, rules) - bonus
 
         return dice.roll(1, 20, 0).coerceIn(1, 20) >= needed
     }
@@ -717,9 +718,14 @@ private val atEachQuarter = listOf(
             ?: dealt
     }
 
+    // What the party throw rouses a waiting camp as a blow by hand does.
     private fun struckDown(world: GameState, hurt: Hurt): GameState = when (hurt) {
+        is Hurt.AMonster if hurt.byTheParty ->
+            world.rousedBy(hurt.slot)
+                .monsterHurtAndSearched(hurt.slot, hurt.by, kinds, itemTypes, level, dice, byTheParty = true, rules)
+                .peaceBroken(world, hurt.slot, rules.peaceful)
         is Hurt.AMonster ->
-            world.monsterHurtAndSearched(hurt.slot, hurt.by, kinds, itemTypes, level, dice, hurt.byTheParty)
+            world.monsterHurtAndSearched(hurt.slot, hurt.by, kinds, itemTypes, level, dice, byTheParty = false, rules)
         is Hurt.AChampion -> world.championHurt(hurt.slot, hurt.by)
         is Hurt.AMonsterHeld -> world.monsterHeld(hurt.slot, hurt.forTurns)
         is Hurt.AHoldSpentOn -> world

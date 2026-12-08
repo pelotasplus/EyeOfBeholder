@@ -20,8 +20,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
  * @property gfxIndex Which of the sublevel's sprite sheets it is drawn from
  * @property mode Behaviour mode at spawn
  * @property pause Movement pause counter
- * @property weapon Item type id of the held weapon (0 = none)
- * @property pocketItem Item type id carried as loot (0 = none)
+ * @property weapon Index of the item it might drop, copied when it does (0 = none)
+ * @property pocketItem Index of the item it always drops, copied (0 = none)
  */
 data class CreateMonster(
     val unit: Int,

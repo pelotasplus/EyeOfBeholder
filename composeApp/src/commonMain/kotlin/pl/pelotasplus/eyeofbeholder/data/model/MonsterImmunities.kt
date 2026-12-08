@@ -99,17 +99,20 @@ value class MonsterImmunities(private val written: Int) {
             else -> 0
         }
 
-    private companion object {
-        const val NOTHING_UNDER_PLUS_ONE = 0x200
-        const val NOTHING_UNDER_PLUS_TWO = 0x1000
+    companion object {
+        val NONE = MonsterImmunities(0)
+        val BLADES_ONLY_HALVED = MonsterImmunities(BLADES_HALVED)
 
-        const val NEVER_HELD = 0x2
-        const val NEVER_AFRAID = 0x4
-        const val NEVER_SLAIN = 0x8
-        const val NOTHING_OF_THE_SORT = 0x10
+        private const val NOTHING_UNDER_PLUS_ONE = 0x200
+        private const val NOTHING_UNDER_PLUS_TWO = 0x1000
 
-        const val BLADES_HALVED = 0x100
-        const val WEAK_WEAPONS_SHRUGGED_OFF = 0x2000
+        private const val NEVER_HELD = 0x2
+        private const val NEVER_AFRAID = 0x4
+        private const val NEVER_SLAIN = 0x8
+        private const val NOTHING_OF_THE_SORT = 0x10
+
+        private const val BLADES_HALVED = 0x100
+        private const val WEAK_WEAPONS_SHRUGGED_OFF = 0x2000
     }
 }
 

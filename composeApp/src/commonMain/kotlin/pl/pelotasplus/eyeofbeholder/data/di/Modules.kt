@@ -117,7 +117,7 @@ fun gameDataModule(game: GameTitle) = module {
         VmpRepositoryImpl(get())
     }
     factory<ViewConeRepository> {
-        ViewConeRepositoryImpl(get(), get(), get(), game.itemShapes)
+        ViewConeRepositoryImpl(get(), get(), get(), game.itemShapes, game.monsterRules)
     }
 
     // One of these, not one per caller: what it holds is a cache of clips that

@@ -785,14 +785,18 @@ class ViewPort(
         halfASquare: Boolean = false,
         /** And whether it is seen from in front or behind rather than side-on. */
         faceOn: Boolean = true,
+        /** How many rows below its place it stands. */
+        lower: Int = 0,
+        evenColumnsOnly: Boolean = false,
     ) {
         Logger.d(TAG) { "drawMonster $named, $place, mirrored=$mirrored, scale=$scaleSteps" }
 
         val icon = frame.shrunk(scaleSteps)
 
         val spot = if (halfASquare) pairedSpot(square, place, scaleSteps, faceOn) else blockSpot(square,place)
-        val startX = ScreenX(spot.x + 88 - icon.w / 2)
-        val startY = ScreenY(spot.y + 127 - icon.h)
+        val left = spot.x + 88 - icon.w / 2
+        val startX = ScreenX(if (evenColumnsOnly) left and EVEN else left)
+        val startY = ScreenY(spot.y + 127 + lower - icon.h)
 
         blit(icon, startX, startY, mirrored, scaleSteps, look)
 
@@ -1024,6 +1028,8 @@ class ViewPort(
 
         /** How far behind the far corners a pair seen face-on stand, by how shrunk they are. Transcribed. */
         private val PAIR_STANDS_BACK = listOf(4, 2, 0)
+
+        private const val EVEN = -2
 
         /**
          * How high up the view a thing in flight is drawn, which is the same

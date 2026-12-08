@@ -116,11 +116,11 @@ class Eob1ScriptRulesTest {
     }
 
     @Test
-    fun `a first-game monster is reported, not made`() = runBlocking {
+    fun `a first-game monster is made`() = runBlocking {
         val conjure = levelTwo.script.map { it.token }.filterIsInstance<CreateMonster>().first()
         val run = ran(conjure)
-        assertEquals(1, run.notes.size)
-        assertEquals(world.monsters, run.world.monsters)
+        assertEquals(emptyList(), run.notes)
+        assertEquals(listOf(conjure.location), (run.world.monsters - world.monsters.toSet()).map { it.location })
     }
 
     @Test

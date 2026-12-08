@@ -20,6 +20,7 @@ class Fighting(
     // Where a slain monster's belongings land, on the level they land on.
     private val level: Int = 0,
     private val wallsThatGiveWay: Set<WallByte> = emptySet(),
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
 
     /** A blow, and the world it leaves behind. */
@@ -70,6 +71,7 @@ class Fighting(
                 val left = after.monsters.firstOrNull { it.index == blow.monster }
                 val killed = struck != null && (left == null || left.type != struck.type)
                 if (killed) after = after.paidForAndSearched(struck)
+                after = after.peaceBroken(world, blow.monster, rules.peaceful)
             }
 
             is Blow.Shattered -> {
@@ -78,7 +80,7 @@ class Fighting(
                 if (broken != null) after = after.paidForAndSearched(broken)
             }
 
-            is Blow.Missed -> after = after.rousedBy(blow.monster)
+            is Blow.Missed -> after = after.rousedBy(blow.monster).peaceBroken(world, blow.monster, rules.peaceful)
 
             is Blow.CutDown ->
                 after = after.websCutOn(level, aheadOf(world), wallsThatGiveWay)
@@ -142,10 +144,10 @@ class Fighting(
         // own enchantment rather than against the die, so it helps a champion
         // who needed a twenty as much as one who needed a two.
         val bonus = champion.abilities.strengthToHitBonus +
-            (weapon?.value ?: 0) +
+            rules.aimGivenBy(weapon) +
             world.running.helpStriking(whose)
 
-        val needed = champion.needsToHit(kind?.armorClass ?: 0) - bonus
+        val needed = champion.needsToHit(kind?.armorClass ?: 0, rules) - bonus
 
         if (dice.roll(1, 20, 0).coerceIn(1, 20) < needed) return Blow.Missed(target.index)
 
@@ -213,7 +215,7 @@ class Fighting(
     }
 
     private fun GameState.paidForAndSearched(killed: MonsterInstance): GameState =
-        paidForAndSearched(killed, kinds, level, dice)
+        paidForAndSearched(killed, kinds, level, dice, rules)
 }
 
 /** What a monster killed outright is worth, and what it leaves behind on [level]. */
@@ -222,9 +224,11 @@ fun GameState.paidForAndSearched(
     kinds: List<MonsterProperty>,
     level: Int,
     dice: Dice,
+    rules: MonsterRules = MonsterRules.EOB2,
 ): GameState {
     val worth = kinds.firstOrNull { it.id == killed.type.value }?.experience ?: 0
-    return partyEarns(XpPoints(worth.toLong()), dice).whatAMonsterDrops(killed, level, dice)
+    return partyEarns(XpPoints(worth.toLong()), dice)
+        .whatAMonsterDrops(killed, level, dice, rules.weaponDropsOneTimeIn)
 }
 
 /**
@@ -240,10 +244,11 @@ fun GameState.monsterHurtAndSearched(
     level: Int,
     dice: Dice,
     byTheParty: Boolean = true,
+    rules: MonsterRules = MonsterRules.EOB2,
 ): GameState {
     val before = monsters.firstOrNull { it.index == slot } ?: return this
     val after = monsterHurt(slot, by, kinds, itemTypes, dice, byTheParty)
     val left = after.monsters.firstOrNull { it.index == slot }
     val killed = left == null || left.type != before.type
-    return if (killed) after.paidForAndSearched(before, kinds, level, dice) else after
+    return if (killed) after.paidForAndSearched(before, kinds, level, dice, rules) else after
 }

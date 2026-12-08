@@ -32,6 +32,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.WallSight
 import pl.pelotasplus.eyeofbeholder.data.model.ViewSquare
 import pl.pelotasplus.eyeofbeholder.data.model.InFlightSight
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterPose
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterColors
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterRules
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterSize
 import pl.pelotasplus.eyeofbeholder.data.model.ViewPort
 import pl.pelotasplus.eyeofbeholder.data.model.ViewWindow
@@ -130,6 +132,7 @@ class ViewConeRepositoryImpl(
     private val cpsRepository: CpsRepository,
     private val dcrRepository: DcrRepository,
     private val itemShapes: ItemShapes,
+    private val monsterRules: MonsterRules = MonsterRules.EOB2,
 ) : ViewConeRepository {
 
     private var smallItemIcons: Cps? = null
@@ -478,7 +481,7 @@ class ViewConeRepositoryImpl(
      * cached under a creature's name is that creature invisible for the rest
      * of the game, still solid and still fighting, with nothing to say why.
      */
-    private suspend fun loadMonsterSheets(sublevel: SubLevel): List<MonsterSheet> {
+    internal suspend fun loadMonsterSheets(sublevel: SubLevel): List<MonsterSheet> {
         return sublevel.monsterGfx.map { gfx ->
             val baseName = gfx.name.filter { it.code in 33..126 }.uppercase()
 
@@ -492,7 +495,9 @@ class ViewConeRepositoryImpl(
                 null
             }
 
+            // Some sheets are written with a 1 after their name.
             cpsRepository.loadCps("$baseName.CPS")
+                .recoverCatching { cpsRepository.loadCps("${baseName}1.CPS").getOrThrow() }
                 .map { cps -> cps.monsterSheet(gfx, dcr) }
                 .onSuccess { monsterSheetCache[baseName] = it }
                 .onFailure { Logger.w(TAG) { "No sheet for $baseName this frame: $it" } }
@@ -1009,11 +1014,15 @@ class ViewConeRepositoryImpl(
                 val pose = monster.striking
                     ?.takeIf { relativeY == NEXT_TO_THE_PARTY }
                     ?: facing.pose
-                val frame = sheet.pose(pose, monster.colors) ?: continue
+                val colors = if (monsterRules.recoloursBySlot) monster.colors else MonsterColors.AS_DRAWN
+                val frame = sheet.pose(pose, colors) ?: continue
 
                 // the overlays go with the species, not with the instance
                 val kind = sublevel.monsters.firstOrNull { it.id == monster.type.value }
                 val decorations = kind?.decorations.orEmpty().mapNotNull { sheet.decoration(it, pose) }
+                val medium = kind?.size == MonsterSize.TWO_TO_A_SQUARE
+                val faceOn = pose != MonsterPose.SIDE_A && pose != MonsterPose.SIDE_B
+                val lower = monsterRules.mediumStandsLower
 
                 viewPort.at(
                     sublevel.standingAt(BlockOffset(block.relativeX, block.relativeY), seenAt, face),
@@ -1029,8 +1038,10 @@ class ViewConeRepositoryImpl(
                         scaleSteps = block.scaleSteps,
                         look = monster.look,
                         named = monster.named(sublevel),
-                        halfASquare = kind?.size == MonsterSize.TWO_TO_A_SQUARE,
-                        faceOn = pose != MonsterPose.SIDE_A && pose != MonsterPose.SIDE_B,
+                        halfASquare = medium && lower == null,
+                        faceOn = faceOn,
+                        lower = if (medium && faceOn) lower?.getOrNull(block.scaleSteps.value) ?: 0 else 0,
+                        evenColumnsOnly = monsterRules.evenColumnsOnly,
                     )
                 }
             }

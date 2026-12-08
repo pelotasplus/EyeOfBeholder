@@ -613,16 +613,10 @@ class LevelScriptRunner(
                 // as well as what was asked — a floor that quietly makes
                 // nothing looks exactly like a floor that was never told to.
                 is CreateMonster -> {
-                    if (game == GameTitle.EOB1) {
-                        notYet(token, "a monster of the first game", "nothing is made")
-                        index++
-                        continue
-                    }
-
                     // A full floor hands the new one the slot of one it took
                     // away, so the slot number alone does not tell them apart.
                     val before = state.monsters.toSet()
-                    state = state.monsterCreated(token, subLevel, kinds, dice, level)
+                    state = state.monsterCreated(token, subLevel, kinds, dice, level, game.monsterRules)
 
                     say {
                         val made = state.monsters.firstOrNull { it !in before }

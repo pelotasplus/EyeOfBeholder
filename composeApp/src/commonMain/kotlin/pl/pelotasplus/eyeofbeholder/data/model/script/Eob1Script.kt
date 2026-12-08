@@ -70,7 +70,7 @@ object Eob1Script {
         0xFE -> ToggleWall.read(reader)
         0xFD -> OpenDoor.read(reader)
         0xFC -> CloseDoor.read(reader)
-        0xFB -> CreateMonster.read(reader)
+        0xFB -> CreateMonster.read(reader).let { it.copy(gfxIndex = if (it.gfxIndex == 0) 0 else 1) }
         0xFA -> teleport(reader)
         0xF9 -> StealItem.read(reader)
         0xF8 -> message(reader, messages)

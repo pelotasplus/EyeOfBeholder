@@ -1049,7 +1049,7 @@ class ViewConeDebugViewModel(
                     pocketItem = 0,
                 )
                 val before = world.monsters.size
-                _state.update { it.copy(game = it.game.monsterCreated(spawn, it.subLevel, sublevel.monsters, level = level)) }
+                _state.update { it.copy(game = it.game.monsterCreated(spawn, it.subLevel, sublevel.monsters, level = level, rules = game.monsterRules)) }
                 if (_state.value.game.monsters.size == before) return "That square could not take it."
             }
         }
@@ -1581,7 +1581,23 @@ class ViewConeDebugViewModel(
         if (stepsWalked <= every) return false
 
         stepsWalked = 0
-        return runTriggersAt(THE_FLOOR_ITSELF, ScriptEvent.ENOUGH_STEPS_WALKED)
+        val ran = runTriggersAt(THE_FLOOR_ITSELF, ScriptEvent.ENOUGH_STEPS_WALKED)
+
+        // after the floor's script, which is queued and has not run yet
+        if (game.monsterRules.cullsWhenFull) {
+            playing.next {
+                val inf = _state.value.inf ?: return@next
+                val kinds = inf.subLevels.getOrNull(_state.value.subLevel)?.monsters.orEmpty()
+                _state.update {
+                    it.copy(
+                        game = it.game.farMonsterCulled(
+                            levelNumber(inf.name), it.subLevel, kinds, Dice.random, game.monsterRules,
+                        ),
+                    )
+                }
+            }
+        }
+        return ran
     }
 
     private val party get() = _state.value.game.party
@@ -2114,6 +2130,7 @@ class ViewConeDebugViewModel(
             stepping = stepping(),
             types = itemTypes,
             level = inf?.let { levelNumber(it.name) },
+            rules = game.monsterRules,
         )
 
         sleeping?.cancel()
@@ -3119,6 +3136,7 @@ class ViewConeDebugViewModel(
             kinds = sublevel.monsters,
             level = levelNumber(inf.name),
             wallsThatGiveWay = sublevel.wallsThatGiveWay,
+            rules = game.monsterRules,
         ).strike(_state.value.game, whose, hand)
 
         Logger.d(TAG) { "$whose swings with $hand: ${struck.blow}" }
@@ -3397,6 +3415,7 @@ class ViewConeDebugViewModel(
                             itemTypes = itemTypes,
                             kinds = here.monsters,
                             landing = WhereASpellLands(level = levelNumber(state.inf.name)),
+                            rules = game.monsterRules,
                         ).onward(world)
 
                         world = flown.world
@@ -3614,7 +3633,7 @@ class ViewConeDebugViewModel(
             "\t${both(before.direction, after.direction)}" +
             "\t${both(before.place, after.place)}" +
             "\tparty ${party.position.x}x${party.position.y} ${party.facing}" +
-            "\treach=${kindOf(after)?.let { after.canReach(party, it.size) }}" +
+            "\treach=${kindOf(after)?.let { after.canReach(party, it.size, game.monsterRules) }}" +
             " ready=${after.readyToStrike}"
 
         if (lastTurnLine[after.index] == line) return null
@@ -3730,6 +3749,7 @@ class ViewConeDebugViewModel(
         itemTypes = itemTypes,
         stepping = stepping(),
         shooting = shooting(),
+        rules = game.monsterRules,
     )
 
     /** Whether a monster looses anything at the party, and what. */
@@ -3743,7 +3763,7 @@ class ViewConeDebugViewModel(
     private fun stepping(): MonsterStepping? {
         val inf = _state.value.inf ?: return null
         val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return null
-        return MonsterStepping(levelNumber(inf.name), sublevel, sublevel.monsters)
+        return MonsterStepping(levelNumber(inf.name), sublevel, sublevel.monsters, game.monsterRules)
     }
 
     /**
@@ -3758,8 +3778,9 @@ class ViewConeDebugViewModel(
         val kinds = sublevel.monsters
 
         return MonsterPathing(
-            stepping = MonsterStepping(levelNumber(inf.name), sublevel, kinds),
+            stepping = MonsterStepping(levelNumber(inf.name), sublevel, kinds, game.monsterRules),
             kinds = kinds,
+            rules = game.monsterRules,
         )
     }
 

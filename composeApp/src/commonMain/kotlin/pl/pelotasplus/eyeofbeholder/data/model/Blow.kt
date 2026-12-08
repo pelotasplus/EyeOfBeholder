@@ -68,11 +68,11 @@ sealed interface Blow {
  * and how often they come is what tells the four progressions apart: a fighter
  * gains one point of it every level, a mage one every three.
  */
-fun Champion.needsToHit(monsterArmorClass: Int): Int {
-    val progression = (characterClass ?: CharacterClass.FIGHTER).toHitProgression
+fun Champion.needsToHit(monsterArmorClass: Int, rules: MonsterRules = MonsterRules.EOB2): Int {
+    val steps = rules.toHitSteps.getValue((characterClass ?: CharacterClass.FIGHTER).toHitProgression)
     val level = levels.firstOrNull()?.level ?: 1
 
-    return 20 - ((level - 1) / progression.everyLevels) * progression.byPoints - monsterArmorClass
+    return 20 - ((level - 1) / steps.everyLevels) * steps.byPoints - monsterArmorClass
 }
 
 /**
@@ -81,16 +81,11 @@ fun Champion.needsToHit(monsterArmorClass: Int): Int {
  */
 val Champion.strikingBonus: Int get() = abilities.strengthToHitBonus
 
-/**
- * How fast a class's chance of hitting improves: [byPoints] better every
- * [everyLevels] levels. All four transcribed.
- */
-enum class ToHitProgression(val everyLevels: Int, val byPoints: Int) {
-    AS_A_FIGHTER(everyLevels = 1, byPoints = 1),
-    AS_A_MAGE(everyLevels = 3, byPoints = 1),
-    AS_A_CLERIC(everyLevels = 3, byPoints = 2),
-    AS_A_THIEF(everyLevels = 2, byPoints = 1),
-}
+/** The four ways a class's chance of hitting improves; each game sets the [ToHitSteps]. */
+enum class ToHitProgression { AS_A_FIGHTER, AS_A_MAGE, AS_A_CLERIC, AS_A_THIEF }
+
+/** [byPoints] better every [everyLevels] levels. */
+data class ToHitSteps(val everyLevels: Int, val byPoints: Int)
 
 /**
  * Which of the four a class improves by. A champion of several classes swings

@@ -12,6 +12,7 @@ class MonsterPathing(
     private val stepping: MonsterStepping,
     private val kinds: List<MonsterProperty>,
     private val dice: Dice = Dice.random,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
 
     /**
@@ -76,6 +77,13 @@ class MonsterPathing(
         val from = Location(monster.x, monster.y)
         val bearing = Bearing.from(from, destination) ?: return MonsterStepping.Stepped.Refused
 
+        if (rules.turnsToAPartyBeside) {
+            if (bearing.isCardinal && bearing.oneStepFrom(from) == world.party.position) {
+                return aQuarterTowards(world, monster, bearing)
+            }
+            return fanningOut(world, monster, from, bearing, wayRound)
+        }
+
         if (bearing.oneStepFrom(from) == destination) {
             arrivingIn(world, monster, from, bearing)?.let { return it }
         }
@@ -137,6 +145,25 @@ class MonsterPathing(
         // party leaves it one turn from swinging rather than two.
         val stepped = stepping.step(world, monster, onto = sideways.oneStepFrom(from))
         return stepped.takeIf { it !is MonsterStepping.Stepped.Refused }
+    }
+
+    /**
+     * The party are beside it: it turns a quarter towards them where it
+     * stands, clockwise when they are straight behind, so one at its back
+     * costs it two walks before it can swing.
+     */
+    private fun aQuarterTowards(
+        world: GameState,
+        monster: MonsterInstance,
+        bearing: Bearing,
+    ): MonsterStepping.Stepped {
+        val off = Bearing.of(monster.direction).clockwiseTo(bearing)
+        val quarters = when {
+            off == 0 -> 0
+            off >= 5 -> -1
+            else -> 1
+        }
+        return stepping.step(world, monster, facing = monster.direction.turnedBy(quarters))
     }
 
     /**

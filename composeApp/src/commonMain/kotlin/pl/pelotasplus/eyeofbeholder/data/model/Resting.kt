@@ -41,6 +41,7 @@ class Resting(
     private val stepping: MonsterStepping? = null,
     val types: ItemTypes? = null,
     private val level: Int? = null,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
 
     /**
@@ -75,7 +76,7 @@ class Resting(
         var settling = world
         repeat(ROUNDS_BEFORE_SETTLING) {
             THE_UNITS_THAT_STIR.forEach { unit ->
-                settling = MonstersTurn(kinds, stepping = stepping)
+                settling = MonstersTurn(kinds, stepping = stepping, rules = rules)
                     .begun(settling, walking = walking, group = unit)
                     .world
             }

@@ -23,6 +23,7 @@ class MonstersTurn(
     // does not stop and loose down a corridor however squarely it is standing
     // in one, so this is asked on the hunting turn and nowhere else.
     private val shooting: TakingAShot? = null,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
 
     /**
@@ -200,10 +201,11 @@ class MonstersTurn(
 
         swungBy(now, hunting, walking)?.let { return it }
 
-        // A fright runs down a walk at a time, and only here: a turn that ended
+        // A fright runs down a walk at a time where it runs down at all, and
+        // only here: a turn that ended
         // in a swing or a shot never got this far. The last walk of it is the
         // one the monster turns back on.
-        val walker = if (hunting.afraid) hunting.aWalkLessAfraid() else hunting
+        val walker = if (hunting.afraid && rules.fearWearsOff) hunting.aWalkLessAfraid() else hunting
         val ready = if (walker === hunting) now else now.holding(walker)
 
         if (walker.afraid) {
@@ -439,7 +441,7 @@ class MonstersTurn(
     /** Whether its arm gets to the party, which its kind's size has a say in. */
     private fun MonsterInstance.reaches(party: PartyState): Boolean {
         val size = kinds.firstOrNull { it.id == type.value }?.size ?: return false
-        return canReach(party, size)
+        return canReach(party, size, rules)
     }
 
     /**

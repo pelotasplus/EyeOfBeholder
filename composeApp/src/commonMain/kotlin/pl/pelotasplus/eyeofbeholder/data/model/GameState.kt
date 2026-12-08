@@ -715,11 +715,16 @@ data class GameState(
 
     /**
      * What a slain [monster] leaves behind: a copy of the thing it always
-     * carries, and one time in ten a copy of the thing it might. Both fall on
-     * a corner of the square it died on — the one it stood on, or a corner
-     * picked at random if it filled the middle.
+     * carries, and one time in [weaponOneTimeIn] a copy of the thing it
+     * might. Both fall on a corner of the square it died on — the one it
+     * stood on, or a corner picked at random if it filled the middle.
      */
-    fun whatAMonsterDrops(monster: MonsterInstance, level: Int, dice: Dice): GameState {
+    fun whatAMonsterDrops(
+        monster: MonsterInstance,
+        level: Int,
+        dice: Dice,
+        weaponOneTimeIn: Int = MonsterRules.EOB2.weaponDropsOneTimeIn,
+    ): GameState {
         val where = Location(monster.x, monster.y)
         val corner = if (monster.place.onTheFloor) monster.place else SquarePlace.of(dice.roll(1, 4, -1))
 
@@ -727,7 +732,7 @@ data class GameState(
         if (monster.pocketItem != ItemIndex.NOTHING) {
             world = world.itemCopied(ItemIndex(monster.pocketItem), level, where, corner)
         }
-        if (monster.weapon != ItemIndex.NOTHING && dice.roll(1, ONE_TIME_IN_TEN, 0) == 1) {
+        if (monster.weapon != ItemIndex.NOTHING && dice.roll(1, weaponOneTimeIn, 0) == 1) {
             world = world.itemCopied(ItemIndex(monster.weapon), level, where, corner)
         }
         return world
@@ -1219,14 +1224,12 @@ data class GameState(
     /**
      * The world with the monster a script asked for standing in it.
      *
-     * The engine refuses the same four ways: never under the party, never
-     * onto a square already holding as many as it can, never beside one that
-     * has no room to be shared ([roomBesideThem]), and never without a free
-     * slot. The slot is not bookkeeping — it decides which of its sheet's
-     * color schemes the monster is painted in.
-     *
-     * With every slot in use it does not refuse but makes room — see
-     * [madeRoom].
+     * It is refused four ways: under the party, onto a square already
+     * holding as many as it can, beside one that has no room to be shared
+     * ([roomBesideThem]), and without a free slot. [rules] can drop the first,
+     * refuse any square with a monster on it in place of the third, and make
+     * room for the last — see [madeRoom]. The slot is not bookkeeping — it
+     * decides which of its sheet's color schemes the monster is painted in.
      *
      * @param subLevel the one the party are in, which a new monster joins.
      * @param level the floor it is conjured on, which it belongs to from here
@@ -1238,19 +1241,21 @@ data class GameState(
         kinds: List<MonsterProperty> = emptyList(),
         dice: Dice = Dice.random,
         level: Int? = null,
+        rules: MonsterRules = MonsterRules.EOB2,
     ): GameState {
         val crowd = monstersOn(spawn.location)
 
-        if (spawn.location == party.position) return this
+        if (rules.spawnMindsTheParty && spawn.location == party.position) return this
         if (crowd >= MAX_MONSTERS_PER_SQUARE) return this
-        if (crowd > 0 && !roomBesideThem(spawn, kinds)) return this
+        if (crowd > 0 && !(rules.spawnShares && roomBesideThem(spawn, kinds))) return this
 
         val taken = monsters.map { it.index }.toSet()
         val free = (0 until MONSTER_SLOTS).map(::MonsterSlot).firstOrNull { it !in taken }
 
         val (world, slot) = when {
             free != null -> this to free
-            else -> madeRoom(subLevel, level, dice) ?: return this
+            rules.spawnEvicts -> madeRoom(subLevel, level, dice) ?: return this
+            else -> return this
         }
 
         return world.copy(
@@ -1258,6 +1263,31 @@ data class GameState(
                 .spawnedBy(spawn, slot, subLevel, level)
                 .rolledIfKnown(kinds, dice),
         )
+    }
+
+    /**
+     * The world after a floor's step script, with one monster fewer if the
+     * floor was full — see [MonsterRules.cullsWhenFull].
+     *
+     * Full is every slot but the first taken on this floor. The one that goes
+     * is the lowest-slotted of them more than three squares from the party,
+     * and the party are paid for it and find what it carried.
+     */
+    fun farMonsterCulled(
+        level: Int,
+        subLevel: Int,
+        kinds: List<MonsterProperty>,
+        dice: Dice,
+        rules: MonsterRules,
+    ): GameState {
+        if (!rules.cullsWhenFull) return this
+
+        val here = monsters.filter { it.level == level && it.subLevel == subLevel && it.index.value > 0 }
+        if (here.map { it.index }.toSet().size < MONSTER_SLOTS - 1) return this
+
+        val far = here.sortedBy { it.index.value }
+            .firstOrNull { it.location.blocksFrom(party.position) > CULLED_BEYOND } ?: return this
+        return copy(monsters = monsters - far).paidForAndSearched(far, kinds, level, dice, rules)
     }
 
     /**
@@ -1950,6 +1980,27 @@ data class GameState(
             if (it.index == slot || it.standingBy) it.takingUpTheHunt() else it
         },
     )
+
+    /**
+     * The world with a waiting camp's end written down, after the party struck
+     * at [struck] in [before].
+     *
+     * Only a blow at one of the camp counts. It writes the flag for a kill
+     * when that blow killed it and the flag for a turning otherwise, and the
+     * kind whose flags they are is the waiting one in the highest slot.
+     */
+    fun peaceBroken(
+        before: GameState,
+        struck: MonsterSlot,
+        camps: Map<MonsterTypeId, MonsterRules.PeacefulCamp>,
+    ): GameState {
+        val waiting = before.monsters.filter { it.standingBy }
+        if (waiting.none { it.index == struck }) return this
+        val camp = camps[waiting.maxBy { it.index.value }.type] ?: return this
+
+        val killed = monsters.none { it.index == struck }
+        return globalFlagSet(if (killed) camp.killed else camp.turned)
+    }
 
     /** The world with those monsters a frame further through their swing. */
     fun monstersStriking(slots: List<MonsterSlot>) = copy(
@@ -2746,9 +2797,8 @@ data class GameState(
         /** More positions than any door passes through, so a save never waits on one for ever. */
         private const val LONGEST_DOOR_TRAVEL = 8
 
-
-        /** How often the thing a monster only might carry actually drops. */
-        private const val ONE_TIME_IN_TEN = 10
+        /** How many squares off a monster must be for a full floor to cull it. */
+        private const val CULLED_BEYOND = 3
 
         /** Left open in a question about a thing, asking nothing of that half. */
         const val ANYTHING = -1

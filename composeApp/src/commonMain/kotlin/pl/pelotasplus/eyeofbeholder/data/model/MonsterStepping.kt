@@ -11,6 +11,7 @@ class MonsterStepping(
     private val level: Int,
     private val subLevel: SubLevel,
     private val kinds: List<MonsterProperty>,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
 
     /** What came of asking a monster to move. */
@@ -192,8 +193,8 @@ class MonsterStepping(
      *
      * A square takes monsters of one size only, so its own kind of crowd
      * gathers on it or none does: four small things one to a corner, two
-     * bigger ones in opposite corners, and the biggest have a square to
-     * themselves.
+     * bigger ones in opposite corners where [MonsterRules.onlySmallShare]
+     * allows it, and the biggest have a square to themselves.
      *
      * Whoever is already there and standing in the middle stands aside as this
      * one arrives, which is the only time a monster is moved by somebody
@@ -218,6 +219,7 @@ class MonsterStepping(
 
         if (already.isEmpty()) return Room(monster.place, world)
         if (already.any { kind(it)?.size != size } || !size.shares) return null
+        if (rules.onlySmallShare && size != MonsterSize.FOUR_TO_A_SQUARE) return null
         if (already.size >= size.toASquare) return null
 
         val standingAside = already.associate { it.index to it.standsAsideAs(size) }
@@ -241,7 +243,7 @@ class MonsterStepping(
     private fun placesOn(size: MonsterSize, facing: Direction): List<SquarePlace> =
         when (size) {
             MonsterSize.TWO_TO_A_SQUARE -> PAIRED
-            else -> CORNERS_FACING[facing.ordinal]
+            else -> rules.cornersFacing[facing.ordinal]
         }
 
     /**
@@ -283,41 +285,6 @@ class MonsterStepping(
             SquarePlace.NORTH_EAST,
             SquarePlace.SOUTH_EAST,
             SquarePlace.SOUTH_WEST,
-        )
-
-        /**
-         * Which corner of a crowded square a monster takes, by the way it
-         * faces, best first. Transcribed.
-         *
-         * The order is not cosmetic: the first two of each row are the two
-         * corners its arm reaches from, so a monster squeezing onto an
-         * occupied square still ends up able to fight if there is any way to.
-         */
-        val CORNERS_FACING = listOf(
-            listOf(
-                SquarePlace.NORTH_WEST,
-                SquarePlace.NORTH_EAST,
-                SquarePlace.SOUTH_WEST,
-                SquarePlace.SOUTH_EAST,
-            ),
-            listOf(
-                SquarePlace.NORTH_EAST,
-                SquarePlace.SOUTH_EAST,
-                SquarePlace.NORTH_WEST,
-                SquarePlace.SOUTH_WEST,
-            ),
-            listOf(
-                SquarePlace.SOUTH_WEST,
-                SquarePlace.SOUTH_EAST,
-                SquarePlace.NORTH_WEST,
-                SquarePlace.NORTH_EAST,
-            ),
-            listOf(
-                SquarePlace.NORTH_WEST,
-                SquarePlace.SOUTH_WEST,
-                SquarePlace.NORTH_EAST,
-                SquarePlace.SOUTH_EAST,
-            ),
         )
     }
 }

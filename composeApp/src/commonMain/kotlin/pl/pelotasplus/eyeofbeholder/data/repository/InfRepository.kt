@@ -14,6 +14,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Eob1DoorHeader
 import pl.pelotasplus.eyeofbeholder.data.model.eob1DoorGeometry
 import pl.pelotasplus.eyeofbeholder.data.model.eob1Doors
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.Eob1MonsterKinds
 import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.Ticks
@@ -304,14 +305,18 @@ class InfRepositoryImpl(
         val timerMode = reader.readU8()
         val timerTicks = reader.readU16LE()
         val steps = reader.readU16LE()
-        reader.skip(EOB1_MONSTER_SHEETS * (1 + EOB1_NAME_LENGTH))
-        while (reader.readU8() != 0xFF) reader.readU8()
-        reader.skip(EOB1_STARTING_MONSTERS * EOB1_STARTING_MONSTER_SIZE)
+        val sheets = readEob1MonsterSheets(reader)
+        val groupTurns = readGroupTurns(reader)
+        val monsterInstances = readMonsterData(reader).map { it.copy(gfxIndex = if (it.gfxIndex == 0) 0 else 1) }
 
         val decorations = readDecorations(reader, EOB1_NAME_LENGTH)
         val scripted = Eob1Script.read(bytes, scriptStart = reader.offset)
 
-        Logger.w(TAG) { "EoB1 monsters are not read yet: $name" }
+        val spawned = scripted.script.map { it.token }.filterIsInstance<CreateMonster>().map { it.type }
+        val types = (monsterInstances.map { it.type } + spawned).distinct()
+        types.map { Eob1MonsterKinds.all[it.value] }.filter { it.numRemoteAttacks > 0 }.forEach { kind ->
+            Logger.w(TAG) { "$name: monster type ${kind.id} shoots, which is not written yet" }
+        }
         if (timerMode and EOB1_EVERY_SO_MANY_TICKS != 0 && timerTicks != 0) {
             Logger.w(TAG) { "$name calls its square at 0x0 every $timerTicks ticks, and a level's own timer is not written yet" }
         }
@@ -326,8 +331,8 @@ class InfRepositoryImpl(
             palette = palRepository.loadPal("$wallSet.PAL").getOrThrow(),
             scriptTimers = emptyList(),
             stepsUntilScriptCall = stepsUntilScriptCall,
-            monsters = emptyList(),
-            monsterGfx = emptyList(),
+            monsters = Eob1MonsterKinds.all,
+            monsterGfx = sheets,
             sound = "",
             doors = eob1Doors(doorHeader, cpsRepository.loadCps(EOB1_DOOR_SHEET).getOrThrow()),
             decorations = decorations,
@@ -340,7 +345,37 @@ class InfRepositoryImpl(
             script = scripted.script,
             messages = scripted.messages,
             triggers = scripted.triggers,
+            monsterInstances = monsterInstances,
+            groupTurns = groupTurns,
         )
+    }
+
+    /**
+     * The first game's two sheets: each the way its shapes are cut, then its
+     * name. A sheet is its place in the pair, and 0xFF instead of a cut is no
+     * sheet there.
+     */
+    private fun readEob1MonsterSheets(reader: ByteReader): List<MonsterGfx> =
+        List(EOB1_MONSTER_SHEETS) { slot ->
+            val cut = reader.readU8()
+            val name = reader.readString(EOB1_NAME_LENGTH).uppercase()
+            if (cut == EOB1_NO_SHEET) null else MonsterGfx(name = name, sizeClass = cut, slot = slot)
+        }.filterNotNull()
+
+    /** How long each pair of monster groups waits between turns, pair by pair until 0xFF. */
+    private fun readGroupTurns(reader: ByteReader): GroupTurns {
+        var groupTurns = GroupTurns()
+        while (true) {
+            val pair = reader.readU8()
+            if (pair == 0xFF) break
+            val wait = Ticks(reader.readU8())
+            if (pair < GroupTurns.GROUPS / 2) {
+                groupTurns = groupTurns.withPair(pair, wait)
+            } else {
+                Logger.w(TAG) { "Group pair $pair is named, and there are only ${GroupTurns.GROUPS / 2}" }
+            }
+        }
+        return groupTurns
     }
 
     /**
@@ -545,18 +580,7 @@ class InfRepositoryImpl(
 
         if (ec != 0xEC) return BlockBHeader(offsetBlockC, null, emptyList())
 
-        var groupTurns = GroupTurns()
-        while (true) {
-            val pair = reader.readU8()
-            if (pair == 0xFF) break
-            val wait = Ticks(reader.readU8())
-            if (pair < GroupTurns.GROUPS / 2) {
-                groupTurns = groupTurns.withPair(pair, wait)
-            } else {
-                Logger.w(TAG) { "Block B names group pair $pair, and there are only ${GroupTurns.GROUPS / 2}" }
-            }
-        }
-
+        val groupTurns = readGroupTurns(reader)
         return BlockBHeader(offsetBlockC, groupTurns, readMonsterData(reader))
     }
 
@@ -635,8 +659,8 @@ class InfRepositoryImpl(
      *     unsigned short weapon;
      *     unsigned short pocket_item;
      *
-     *     x_pos = (pos >> 5) & 0x1F;
-     *     y_pos = pos & 0x1F;
+     * `pos` is the square, `y * 32 + x`; a record on square 0 is an empty
+     * slot, which is how the first game pads its thirty.
      */
 
     fun readMonsterData(reader: ByteReader): List<MonsterInstance> {
@@ -645,7 +669,12 @@ class InfRepositoryImpl(
             val monsterIndex = reader.readU8()
             if (monsterIndex != 0xFF) {
                 val unit = reader.readU8()
-                val at = Location.ofBlock(reader.readU16LE())
+                val block = reader.readU16LE()
+                if (block == NOBODY_HERE) {
+                    reader.skip(10)
+                    return@repeat
+                }
+                val at = Location.ofBlock(block)
 
                 val place = SquarePlace.of(reader.readU8())
                 val dir = reader.readU8()
@@ -863,6 +892,8 @@ class InfRepositoryImpl(
     }
 
     private companion object {
+        const val NOBODY_HERE = 0
+
         /** A file name in the second game's level files, NUL-padded. */
         const val NAME_LENGTH = 13
 
@@ -873,7 +904,6 @@ class InfRepositoryImpl(
         const val EOB1_EVERY_SO_MANY_TICKS = 0b01
         const val EOB1_EVERY_SO_MANY_STEPS = 0b10
         const val EOB1_MONSTER_SHEETS = 2
-        const val EOB1_STARTING_MONSTERS = 30
-        const val EOB1_STARTING_MONSTER_SIZE = 14
+        const val EOB1_NO_SHEET = 0xFF
     }
 }

@@ -14,6 +14,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterRules
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.MazRepositoryImpl
@@ -95,6 +96,26 @@ class Eob1ViewPortGoldenTest {
     fun `level1 two things lying two squares ahead`() =
         checkGolden("eob1-level1-items-far", "LEVEL1.INF", 14, 16, Direction.NORTH, items = dungeonItems())
 
+    @Test
+    fun `level1 kobolds one and two squares ahead`() =
+        checkGolden("eob1-level1-kobolds-column", "LEVEL1.INF", 20, 9, Direction.NORTH, withMonsters = true)
+
+    @Test
+    fun `level1 four kobolds on one square`() =
+        checkGolden("eob1-level1-kobolds-four", "LEVEL1.INF", 20, 15, Direction.NORTH, withMonsters = true)
+
+    @Test
+    fun `level4 a big spider ahead`() =
+        checkGolden("eob1-level4-spider", "LEVEL4.INF", 28, 11, Direction.NORTH, withMonsters = true)
+
+    @Test
+    fun `level8 hell hounds in a row`() =
+        checkGolden("eob1-level8-hell-hounds", "LEVEL8.INF", 5, 4, Direction.EAST, withMonsters = true)
+
+    @Test
+    fun `level8 a hell hound face on`() =
+        checkGolden("eob1-level8-hell-hound-face-on", "LEVEL8.INF", 6, 11, Direction.NORTH, withMonsters = true)
+
     private fun dungeonItems(): List<Item> = runBlocking {
         laidOut(ItemsRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).loadItems().getOrThrow().items)
     }
@@ -115,13 +136,15 @@ class Eob1ViewPortGoldenTest {
         y: Int,
         direction: Direction,
         items: List<Item> = emptyList(),
+        withMonsters: Boolean = false,
         altered: (SubLevel) -> SubLevel = { it },
     ) = runBlocking {
         val repository = repository()
-        val sublevel = altered(repository.loadLevel(level).getOrThrow().subLevels.single())
+        val inf = repository.loadLevel(level).getOrThrow()
+        val sublevel = altered(inf.subLevels.single())
         val frame = repository.renderPosition(
             items = items,
-            monsters = emptyList(),
+            monsters = if (withMonsters) inf.monsterInstances else emptyList(),
             sublevel = sublevel,
             playerX = x,
             playerY = y,
@@ -147,6 +170,7 @@ class Eob1ViewPortGoldenTest {
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
             itemShapes = ItemShapes.EOB1,
+            monsterRules = MonsterRules.EOB1,
         )
     }
 }

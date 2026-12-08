@@ -362,11 +362,12 @@ data class MonsterInstance(
      * their square, and — if it is one of the small ones that go four to a
      * square — stand on the half of its own square that reaches. Anything
      * bigger reaches from wherever on the square it is, which is what lets
-     * both of a pair fight from the two corners they share it on.
+     * both of a pair fight from the two corners they share it on — where
+     * [MonsterRules.bigOnesReachFromAnyCorner] says so.
      */
-    fun canReach(party: PartyState, size: MonsterSize): Boolean =
+    fun canReach(party: PartyState, size: MonsterSize, rules: MonsterRules = MonsterRules.EOB2): Boolean =
         facesTheSquareOf(party) &&
-            (size.reachesFromAnywhere || !place.onTheFloor ||
+            ((size.reachesFromAnywhere && rules.bigOnesReachFromAnyCorner) || !place.onTheFloor ||
                 WhoTheMonsterReaches.armIsLongEnough(direction, place))
 
     /**

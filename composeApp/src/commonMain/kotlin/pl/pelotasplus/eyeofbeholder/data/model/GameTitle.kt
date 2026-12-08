@@ -17,15 +17,16 @@ enum class GameTitle(
     val itemShapes: ItemShapes,
     val itemClasses: ItemClasses,
     val playField: PlayFieldLayout,
+    val monsterRules: MonsterRules,
 ) {
     // square 490 of the first level
     EOB1(
         "eob1", "Eye of the Beholder", "LEVEL1.INF", Location(10, 15), Direction.NORTH,
-        ItemShapes.EOB1, ItemClasses.EOB1, PlayFieldLayout.EOB1,
+        ItemShapes.EOB1, ItemClasses.EOB1, PlayFieldLayout.EOB1, MonsterRules.EOB1,
     ),
     EOB2(
         "eob2", "Eye of the Beholder II", "LEVEL4.INF", Location(11, 5), Direction.SOUTH,
-        ItemShapes.EOB2, ItemClasses.EOB2, PlayFieldLayout.EOB2,
+        ItemShapes.EOB2, ItemClasses.EOB2, PlayFieldLayout.EOB2, MonsterRules.EOB2,
     );
 
     companion object {
