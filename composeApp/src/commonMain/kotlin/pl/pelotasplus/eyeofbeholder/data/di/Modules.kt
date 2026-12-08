@@ -96,7 +96,7 @@ fun gameDataModule(game: GameTitle) = module {
         ItemsRepositoryImpl(get())
     }
     factory<ItemTypesRepository> {
-        ItemTypesRepositoryImpl(get())
+        ItemTypesRepositoryImpl(get(), game)
     }
     factory<DecRepository> {
         DecRepositoryImpl(get())
@@ -117,7 +117,7 @@ fun gameDataModule(game: GameTitle) = module {
         VmpRepositoryImpl(get())
     }
     factory<ViewConeRepository> {
-        ViewConeRepositoryImpl(get(), get(), get())
+        ViewConeRepositoryImpl(get(), get(), get(), game.itemShapes)
     }
 
     // One of these, not one per caller: what it holds is a cache of clips that

@@ -146,9 +146,6 @@ object StatsPage {
     val HEADLINE_COLOUR = GuiColour.WHITE.index
     val LABEL_COLOUR = GuiColour.BLACK.index
     val VALUE_COLOUR = GuiColour.WHITE.index
-
-    /** The colour the blanked parts of the panel are filled with. */
-    val BLANK_COLOUR = PaletteIndex(183)
 }
 
 /** The six ability scores in the order the page lists them. */

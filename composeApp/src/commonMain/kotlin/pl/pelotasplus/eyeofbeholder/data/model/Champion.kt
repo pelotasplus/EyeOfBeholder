@@ -265,13 +265,16 @@ value class ChampionFlags(val value: Int) {
     fun poisoned(yes: Boolean) =
         ChampionFlags(if (yes) value or POISONED else value and POISONED.inv())
 
-    private companion object {
-        const val IN_THE_PARTY = 0x01
-        const val TROUBLE = 0x0E
-        const val POISONED = 0x02
-        const val PARALYSED = 0x04
-        const val HELD_FAST = 0x0C
-        const val PETRIFIED = 0x08
+    companion object {
+        private const val IN_THE_PARTY = 0x01
+        private const val TROUBLE = 0x0E
+        private const val POISONED = 0x02
+        private const val PARALYSED = 0x04
+        private const val HELD_FAST = 0x0C
+        private const val PETRIFIED = 0x08
+
+        /** In the party, and nothing the matter with them. */
+        val JUST_JOINED = ChampionFlags(IN_THE_PARTY)
     }
 }
 

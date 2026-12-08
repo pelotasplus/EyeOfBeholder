@@ -10,6 +10,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.ViewPort
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -60,6 +61,7 @@ class ItemsOnTheFloorTest {
             ),
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
+            itemShapes = ItemShapes.EOB2,
         )
 
         val inf = repository.loadLevel("LEVEL4.INF").getOrThrow()

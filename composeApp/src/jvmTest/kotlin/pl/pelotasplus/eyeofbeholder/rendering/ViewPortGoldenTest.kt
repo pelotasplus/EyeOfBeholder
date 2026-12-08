@@ -80,6 +80,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -3321,6 +3322,7 @@ class ViewPortGoldenTest {
             ),
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
+            itemShapes = ItemShapes.EOB2,
         )
     }
 

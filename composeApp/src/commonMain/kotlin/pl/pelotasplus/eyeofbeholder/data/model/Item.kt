@@ -198,7 +198,10 @@ sealed interface SlotTakes {
  * What each kind of item is, from ITEMTYPE.DAT, which is what says who may
  * hold one and whether it takes both hands.
  */
-data class ItemTypes(private val types: List<ItemType>) {
+data class ItemTypes(
+    private val types: List<ItemType>,
+    private val classes: ItemClasses = ItemClasses.EOB2,
+) {
     operator fun get(id: ItemTypeId): ItemType? = types.getOrNull(id.value)
 
     /**
@@ -446,7 +449,8 @@ data class ItemTypes(private val types: List<ItemType>) {
     private fun allows(champion: Champion, item: Item?): Boolean {
         if (item == null) return true
         val allowed = this[item.type]?.allowedClasses ?: return false
-        return champion.countsAs.any { it in CharacterClass.setOf(allowed) }
+        val cls = champion.characterClass ?: return false
+        return classes.mayUse(cls, allowed)
     }
 
     private companion object {

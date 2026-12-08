@@ -7,6 +7,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.ClickedWall
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.DoorGeometry
 import pl.pelotasplus.eyeofbeholder.data.model.ForcingADoor
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.Location
@@ -19,7 +20,6 @@ import pl.pelotasplus.eyeofbeholder.data.model.Trigger
 import pl.pelotasplus.eyeofbeholder.data.model.TriggerFlags
 import pl.pelotasplus.eyeofbeholder.data.model.WallAction
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
-import pl.pelotasplus.eyeofbeholder.data.model.doorPanelTop
 import pl.pelotasplus.eyeofbeholder.data.model.script.CloseDoor
 import pl.pelotasplus.eyeofbeholder.data.model.script.End
 import pl.pelotasplus.eyeofbeholder.data.model.script.OpenDoor
@@ -193,17 +193,18 @@ class WorkingAWallTest {
     @Test
     fun `a forced door rises from where the stuck one hung`() {
         val panel = 60
+        val geometry = DoorGeometry.EOB2
 
         (0..2).forEach { size ->
-            val hung = doorPanelTop(size, panel, opened = 0, stuck = true)
-            val forced = doorPanelTop(size, panel, opened = 1, stuck = false)
+            val hung = geometry.doorPanelTop(size, panel, opened = 0, stuck = true)
+            val forced = geometry.doorPanelTop(size, panel, opened = 1, stuck = false)
 
             assertTrue(
                 forced < hung,
                 "at size $size a forced door starts at $forced, below the stuck $hung",
             )
             assertTrue(
-                doorPanelTop(size, panel, opened = 0, stuck = false) > hung,
+                geometry.doorPanelTop(size, panel, opened = 0, stuck = false) > hung,
                 "a shut doorway hangs lower than the stuck door, which is why not to use it",
             )
         }

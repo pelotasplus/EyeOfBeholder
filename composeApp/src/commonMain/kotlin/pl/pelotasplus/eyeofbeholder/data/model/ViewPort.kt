@@ -263,6 +263,7 @@ class ViewPort(
     fun drawDoor(
         wallPosition: Int,
         door: Door,
+        geometry: DoorGeometry,
         secondLayer: Door? = null,
         showButton: Boolean,
         opened: Int = 0,
@@ -278,43 +279,40 @@ class ViewPort(
         if (!slot.isFrontWall) return
 
         val size = (slot.door ?: return).rectangleIndex
-        val doorway = doorwayRows(size)
+        val doorway = geometry.doorwayRows(size)
         val panel = door.rectangles[size]
 
         val left = doorPanelLeft(size, panel.w, slot.relativeX)
+        var switchShift = 0
 
-        when (DoorKind.of(door.type)) {
-            DoorKind.PANEL -> blitDoor(
+        when (geometry.style) {
+            null -> drawDoorByKind(door, geometry, secondLayer, size, panel, left, doorway, opened, stuckDoor)
+
+            Eob1DoorStyle.PLAIN, Eob1DoorStyle.LOW -> blitDoor(
                 door, panel, left,
-                doorPanelTop(size, panel.h, opened, stuckDoor), doorway,
+                geometry.doorPanelTop(size, panel.h, opened, stuckDoor), doorway,
             )
 
-            // the fixed layer keeps a shut door's place whatever the door does
-            DoorKind.OVER_A_VIEW -> {
-                blitDoor(
-                    door, panel, left,
-                    doorPanelTop(size, panel.h, 0, false), doorway,
-                )
+            Eob1DoorStyle.FRAMED -> blitDoor(
+                door, panel, left,
+                geometry.hungTop(size, opened, stuckDoor), doorway,
+            )
+
+            Eob1DoorStyle.HALVES -> {
+                blitDoor(door, panel, left, geometry.upperHalfTop(size, opened, stuckDoor), doorway)
                 secondLayer?.let {
-                    blitDoor(
-                        it, it.rectangles[size], left,
-                        doorPanelTop(size, panel.h, opened, stuckDoor), doorway,
-                    )
+                    blitDoor(it, it.rectangles[size], left, geometry.lowerHalfTop(size, opened, stuckDoor), doorway)
                 }
             }
 
-            DoorKind.SPLIT -> {
-                blitDoor(
-                    door, panel, left,
-                    splitAboveTop(size, opened), doorway,
-                )
-                secondLayer?.let {
-                    val below = it.rectangles[size]
-                    blitDoor(
-                        it, below, left,
-                        splitBelowTop(size, below.h, opened), doorway,
-                    )
-                }
+            Eob1DoorStyle.PARTING -> {
+                val middle = doorPanelLeft(size, 0, slot.relativeX)
+                val apart = geometry.travel(size, opened, stuckDoor)
+                val top = geometry.doorPanelTop(size, panel.h, opened = 0, stuck = false)
+                val opening = partingDoorColumns(slot.block)
+                blitDoor(door, panel, middle - apart - panel.w, top, doorway, columns = opening)
+                blitDoor(door, panel, middle + apart, top, doorway, mirrored = true, columns = opening)
+                switchShift = apart
             }
         }
 
@@ -328,10 +326,57 @@ class ViewPort(
 
                     val targetX = ScreenX(
                         srcX - button.x + button.posX +
-                                doorwayOffset(size, slot.relativeX)
+                                doorwayOffset(size, slot.relativeX) + switchShift
                     )
                     val targetY = ScreenY(srcY - button.y + button.posY)
                     draw(targetX, targetY, color)
+                }
+            }
+        }
+    }
+
+    private fun drawDoorByKind(
+        door: Door,
+        geometry: DoorGeometry,
+        secondLayer: Door?,
+        size: Int,
+        panel: Door.Rectangle,
+        left: Int,
+        doorway: IntRange,
+        opened: Int,
+        stuckDoor: Boolean,
+    ) {
+        when (DoorKind.of(door.type)) {
+            DoorKind.PANEL -> blitDoor(
+                door, panel, left,
+                geometry.doorPanelTop(size, panel.h, opened, stuckDoor), doorway,
+            )
+
+            // the fixed layer keeps a shut door's place whatever the door does
+            DoorKind.OVER_A_VIEW -> {
+                blitDoor(
+                    door, panel, left,
+                    geometry.doorPanelTop(size, panel.h, 0, false), doorway,
+                )
+                secondLayer?.let {
+                    blitDoor(
+                        it, it.rectangles[size], left,
+                        geometry.doorPanelTop(size, panel.h, opened, stuckDoor), doorway,
+                    )
+                }
+            }
+
+            DoorKind.SPLIT -> {
+                blitDoor(
+                    door, panel, left,
+                    geometry.splitAboveTop(size, opened), doorway,
+                )
+                secondLayer?.let {
+                    val below = it.rectangles[size]
+                    blitDoor(
+                        it, below, left,
+                        geometry.splitBelowTop(size, below.h, opened), doorway,
+                    )
                 }
             }
         }
@@ -343,9 +388,13 @@ class ViewPort(
         left: Int,
         top: Int,
         doorway: IntRange,
+        mirrored: Boolean = false,
+        columns: IntRange? = null,
     ) {
         for (srcX in rectangle.x until rectangle.x + rectangle.w) {
-            val targetX = ScreenX(srcX - rectangle.x + left)
+            val across = srcX - rectangle.x
+            val targetX = ScreenX(left + if (mirrored) rectangle.w - 1 - across else across)
+            if (columns != null && targetX.value !in columns) continue
 
             for (srcY in rectangle.y until rectangle.y + rectangle.h) {
                 val targetY = ScreenY(srcY - rectangle.y + top)
@@ -507,17 +556,17 @@ class ViewPort(
         place: ViewPlace,
         scaleSteps: ScaleSteps,
         nudge: ItemNudge,
+        shapes: ItemShapes,
     ) {
         Logger.d(TAG) { "drawFloorItem $iconIdx square=${square.index} at=$place scale=$scaleSteps" }
 
-        var icon = largeIcons.getItemIcon(iconIdx) ?: return
-        repeat(scaleSteps.value) { icon = scaleDown(icon) }
+        val icon = itemPicture(largeIcons, iconIdx, shapes, scaleSteps) ?: return
 
         val spot = blockSpot(square,place)
-        val startX = ScreenX(spot.x + 88 - icon.w / 2 + nudge.across)
+        val startX = ScreenX(shapes.column(spot.x + 88 - icon.w / 2 + nudge.across))
         val startY = ScreenY(spot.y + 124 - icon.h + nudge.down)
 
-        drawIcon(icon, startX, startY, fadeSteps = scaleSteps)
+        drawIcon(icon, startX, startY, fadeSteps = shapes.fadeFor(scaleSteps))
 
         drawnFloorItems += DrawnItem(
             slot = slot,
@@ -546,9 +595,9 @@ class ViewPort(
         place: ViewPlace,
         scaleSteps: ScaleSteps,
         nudge: ItemNudge,
+        shapes: ItemShapes,
     ) {
-        var icon = largeIcons.getItemIcon(iconIdx) ?: return
-        repeat(scaleSteps.value) { icon = scaleDown(icon) }
+        val icon = itemPicture(largeIcons, iconIdx, shapes, scaleSteps) ?: return
 
         val spot = blockSpot(square,place)
 
@@ -556,7 +605,7 @@ class ViewPort(
             reach = reach,
             where = DrawnItem(
                 slot = slot,
-                left = spot.x + 88 - icon.w / 2 + nudge.across,
+                left = shapes.column(spot.x + 88 - icon.w / 2 + nudge.across),
                 top = spot.y + 124 - icon.h + nudge.down,
                 width = icon.w,
                 height = icon.h,
@@ -577,19 +626,30 @@ class ViewPort(
         square: ViewSquare,
         dim: Int,
         nudge: ItemNudge,
+        shapes: ItemShapes,
     ) {
         Logger.d(TAG) { "drawNicheItem $iconIdx square=${square.index} dim=$dim" }
 
         // a niche is drawn at the size the far-left corner of its square would be
         val scaleSteps = itemScaleStepsAt(dim, ViewPlace.FAR_LEFT)
-        var icon = smallIcons.getItemIcon(iconIdx) ?: return
-        repeat(scaleSteps.value) { icon = scaleDown(icon) }
+        val icon = itemPicture(smallIcons, iconIdx, shapes, scaleSteps) ?: return
 
         // sideways only: a shelf is not deep enough to move a thing along
-        val startX = nicheItemX[square.index] - icon.w / 2 + nudge.across
+        val startX = ScreenX(shapes.column((nicheItemX[square.index] - icon.w / 2 + nudge.across).value))
         val startY = nicheItemY[dim] - icon.h
 
-        drawIcon(icon, startX, startY, fadeSteps = scaleSteps)
+        drawIcon(icon, startX, startY, fadeSteps = shapes.fadeFor(scaleSteps))
+    }
+
+    /**
+     * A thing's picture [steps] smaller than it is up close: cut ready-made
+     * where the sheet keeps smaller copies, shrunk here where it does not.
+     */
+    private fun itemPicture(sheet: Cps, icon: ItemIconId, shapes: ItemShapes, steps: ScaleSteps): Cps.ItemIcon? {
+        if (shapes.preScaled) return sheet.getItemIcon(icon, shapes, smaller = steps.value)
+        var picture = sheet.getItemIcon(icon, shapes) ?: return null
+        repeat(steps.value) { picture = scaleDown(picture) }
+        return picture
     }
 
     /**

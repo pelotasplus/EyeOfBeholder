@@ -9,6 +9,10 @@ import pl.pelotasplus.eyeofbeholder.data.model.Dec
 import pl.pelotasplus.eyeofbeholder.data.model.Decoration
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Door
+import pl.pelotasplus.eyeofbeholder.data.model.DoorShapeSet
+import pl.pelotasplus.eyeofbeholder.data.model.Eob1DoorHeader
+import pl.pelotasplus.eyeofbeholder.data.model.eob1DoorGeometry
+import pl.pelotasplus.eyeofbeholder.data.model.eob1Doors
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.Item
@@ -272,7 +276,7 @@ class InfRepositoryImpl(
      * 12 bytes   maze file name
      * 12 bytes   wall set name: its .VMP, .VCN and .PAL
      * 12 bytes   unused here
-     * 4 bytes    the two doors: kind and shape of each
+     * 4 bytes    the two doors: picture and shape slot of each, 0xFF none
      * u8, u16    script timer mode and ticks
      * u16        steps until the square at 0x0 is called
      * 2 × 13     monster sheets: a slot byte (0xFF none), then a 12-byte name
@@ -281,8 +285,8 @@ class InfRepositoryImpl(
      * u16 + …    decorations, as in the second game but with 12-byte names
      * ```
      *
-     * Only what draws the walls is kept: the doors' panels, the monsters and
-     * the script are not read yet, and say so.
+     * Only what draws the walls and doors is kept: the monsters and the script
+     * are not read yet, and say so.
      */
     private suspend fun decodeEob1Inf(name: String, bytes: UByteArray): Inf {
         val levelNumber = name.replace("LEVEL", "").replace(".INF", "").toInt()
@@ -292,7 +296,7 @@ class InfRepositoryImpl(
         val mazName = reader.readString(EOB1_NAME_LENGTH).uppercase()
         val wallSet = reader.readString(EOB1_NAME_LENGTH).uppercase()
         reader.skip(EOB1_NAME_LENGTH)
-        reader.skip(EOB1_DOORS)
+        val doorHeader = Eob1DoorHeader(first = readEob1Door(reader, 0), second = readEob1Door(reader, 1))
         reader.skip(EOB1_SCRIPT_TIMER)
         val stepsUntilScriptCall = reader.readU16LE()
         reader.skip(EOB1_MONSTER_SHEETS * (1 + EOB1_NAME_LENGTH))
@@ -301,7 +305,7 @@ class InfRepositoryImpl(
 
         val decorations = readDecorations(reader, EOB1_NAME_LENGTH)
 
-        Logger.w(TAG) { "EoB1 doors, monsters and scripts are not read yet: $name" }
+        Logger.w(TAG) { "EoB1 monsters and scripts are not read yet: $name" }
 
         val subLevel = SubLevel(
             level = levelNumber,
@@ -315,11 +319,26 @@ class InfRepositoryImpl(
             monsters = emptyList(),
             monsterGfx = emptyList(),
             sound = "",
-            doors = emptyList(),
+            doors = eob1Doors(doorHeader, cpsRepository.loadCps(EOB1_DOOR_SHEET).getOrThrow()),
             decorations = decorations,
+            doorGeometry = eob1DoorGeometry(levelNumber),
         )
 
         return Inf(name = name, subLevels = listOf(subLevel), script = emptyList(), messages = emptyList())
+    }
+
+    /**
+     * One door of a first-game header: its picture, then where its three sizes
+     * sit among the six shapes a level holds — always the first three for the
+     * first door and the last three for the second, which is why walls 3–12
+     * and 13–22 can name them by slot alone.
+     */
+    private fun readEob1Door(reader: ByteReader, slot: Int): DoorShapeSet? {
+        val picture = reader.readU8()
+        val shapes = reader.readU8()
+        if (picture == EOB1_NO_DOOR) return null
+        check(shapes == slot * EOB1_DOOR_SIZES) { "door $slot keeps its shapes from $shapes" }
+        return DoorShapeSet(picture)
     }
 
     /**
@@ -822,7 +841,9 @@ class InfRepositoryImpl(
         const val NAME_LENGTH = 13
 
         const val EOB1_NAME_LENGTH = 12
-        const val EOB1_DOORS = 4
+        const val EOB1_NO_DOOR = 0xFF
+        const val EOB1_DOOR_SIZES = 3
+        const val EOB1_DOOR_SHEET = "DOOR.CPS"
         const val EOB1_SCRIPT_TIMER = 3
         const val EOB1_MONSTER_SHEETS = 2
         const val EOB1_STARTING_MONSTERS = 30

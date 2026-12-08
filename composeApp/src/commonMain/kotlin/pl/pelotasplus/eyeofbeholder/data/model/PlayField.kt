@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * its top-left window and the compass needle overlaid from DECORATE.CPS.
  *
  * All coordinates are transcribed: the view is copied to (0,0) at 176×120,
- * and the compass is three shapes drawn at [COMPASS_TARGETS].
+ * and the compass is three shapes drawn where [PlayFieldLayout.compass] says.
  */
 class PlayField(
     private val background: Cps,
@@ -23,6 +23,9 @@ class PlayField(
     private val itemTypes: ItemTypes? = null,
     /** THROWN.CPS, which the splash a blow is reported on is cut from. */
     private val thrown: Cps? = null,
+    /** Where on [thrown] the splashes are. */
+    private val itemShapes: ItemShapes = ItemShapes.EOB2,
+    private val fieldLayout: PlayFieldLayout = PlayFieldLayout.EOB2,
     private val preferences: Preferences = Preferences(),
 ) {
     private val pixels = MutableList(WIDTH * HEIGHT) { RGB(0, 0, 0, true) }
@@ -163,7 +166,7 @@ class PlayField(
                 font = font,
                 left = CharacterSheet.NAME_LEFT,
                 top = CharacterSheet.NAME_TOP,
-                colour = if (sheet.champion.inTrouble) NAME_IN_TROUBLE else NAME_COLOUR,
+                colour = if (fieldLayout.nameReddens.of(sheet.champion)) NAME_IN_TROUBLE else NAME_COLOUR,
             )
         }
 
@@ -185,7 +188,7 @@ class PlayField(
         StatsPage.BLANKED.forEach { blanked ->
             for (y in blanked.top..blanked.bottom) {
                 for (x in blanked.left..blanked.right) {
-                    draw(x, y, palette.colors[StatsPage.BLANK_COLOUR.value])
+                    draw(x, y, palette.colors[fieldLayout.statsBlank.value])
                 }
             }
         }
@@ -303,14 +306,14 @@ class PlayField(
             top = top - 1,
             width = CharacterSheet.BAR_WIDTH + 2,
             height = CharacterSheet.BAR_HEIGHT + 2,
-            topRight = EDGE_SHADED,
-            bottomLeft = EDGE_LIT,
+            topRight = fieldLayout.edgeShaded,
+            bottomLeft = fieldLayout.edgeLit,
             fill = null,
         )
 
         for (y in 0 until CharacterSheet.BAR_HEIGHT) {
             for (x in 0 until CharacterSheet.BAR_WIDTH) {
-                val ink = if (x < bar.filled) bar.colour else BAR_EMPTY
+                val ink = if (x < bar.filled) bar.colour else fieldLayout.barEmpty
                 draw(CharacterSheet.BAR_LEFT + x, top + y, palette.colors[ink.value])
             }
         }
@@ -470,7 +473,7 @@ class PlayField(
             } else {
                 drawBox(
                     left, layout.TOP, layout.TAB_WIDTH, layout.TAB_HEIGHT,
-                    topRight = TAB_EDGE_LIT, bottomLeft = TAB_EDGE_SHADED, fill = TAB_FILL,
+                    topRight = fieldLayout.tabEdgeLit, bottomLeft = fieldLayout.tabEdgeShaded, fill = fieldLayout.tabFill,
                 )
             }
             write("${tab + 1}", font, left + layout.TAB_LABEL_LEFT, layout.TOP + layout.TAB_LABEL_TOP, GuiColour.BLACK.index)
@@ -685,6 +688,12 @@ class PlayField(
         // Past raising, the face goes and the rest of the box stays.
         if (champion.deadForGood) {
             drawOverTheFace(FaceStandIn.DEAD, box)
+        } else if (unseen && fieldLayout.unseenFace == UnseenFace.BLACKED_OUT) {
+            for (y in 0 until FACE_SHAPE) {
+                for (x in 0 until FACE_SHAPE) {
+                    draw(box.portraitLeft + x, box.portraitTop + y, palette.colors[GuiColour.BLACK.index.value])
+                }
+            }
         } else {
             portraits?.let { sheet ->
                 val face = faceOf(champion.portrait, sheet, metPortraits) ?: return@let
@@ -721,7 +730,7 @@ class PlayField(
                 top = box.nameTop,
                 colour = when {
                     swapping -> NAME_SWAPPING
-                    champion.inTrouble -> NAME_IN_TROUBLE
+                    fieldLayout.nameReddens.of(champion) -> NAME_IN_TROUBLE
                     else -> NAME_COLOUR
                 },
             )
@@ -814,7 +823,7 @@ class PlayField(
         val thrown = thrown ?: return
 
         drawIcon(
-            icon = thrown.redSplat(),
+            icon = thrown.redSplat(itemShapes),
             colours = thrown.palette ?: palette,
             left = box.splatLeft,
             top = box.splatTop,
@@ -846,7 +855,7 @@ class PlayField(
         val thrown = thrown
         if (came.onABloodySplash && thrown != null) {
             drawIcon(
-                icon = thrown.greenSplat(),
+                icon = thrown.greenSplat(itemShapes),
                 colours = thrown.palette ?: palette,
                 left = box.handSlotLeft - SPLAT_OVERHANG,
                 top = top,
@@ -916,14 +925,14 @@ class PlayField(
             top = box.barTop - 1,
             width = ChampionBox.BAR_WIDTH + 2,
             height = ChampionBox.BAR_HEIGHT + 2,
-            topRight = EDGE_SHADED,
-            bottomLeft = EDGE_LIT,
+            topRight = fieldLayout.edgeShaded,
+            bottomLeft = fieldLayout.edgeLit,
             fill = null,
         )
 
         for (y in 0 until ChampionBox.BAR_HEIGHT) {
             for (x in 0 until ChampionBox.BAR_WIDTH) {
-                val ink = if (x < bar.filled) bar.colour else BAR_EMPTY
+                val ink = if (x < bar.filled) bar.colour else fieldLayout.barEmpty
                 draw(box.barLeft + x, box.barTop + y, palette.colors[ink.value])
             }
         }
@@ -1056,9 +1065,9 @@ class PlayField(
         top: Int,
         width: Int,
         height: Int,
-        topRight: PaletteIndex = EDGE_LIT,
-        bottomLeft: PaletteIndex = EDGE_SHADED,
-        fill: PaletteIndex? = FILL,
+        topRight: PaletteIndex = fieldLayout.edgeLit,
+        bottomLeft: PaletteIndex = fieldLayout.edgeShaded,
+        fill: PaletteIndex? = fieldLayout.fill,
     ) {
         val right = left + width - 1
         val bottom = top + height - 1
@@ -1081,14 +1090,14 @@ class PlayField(
         drawBox(
             left = button.left,
             top = button.top,
-            width = DialogueScene.Button.WIDTH,
+            width = button.width,
             height = DialogueScene.Button.HEIGHT,
         )
 
         write(
             text = button.label,
             font = font,
-            left = button.left + DialogueScene.Button.WIDTH / 2 - font.widthOf(button.label) / 2,
+            left = button.left + button.width / 2 - font.widthOf(button.label) / 2,
             top = button.top + BUTTON_LABEL_OFFSET_Y,
             colour = if (highlighted) BUTTON_LABEL_HIGHLIGHTED else BUTTON_LABEL_COLOUR,
         )
@@ -1204,7 +1213,7 @@ class PlayField(
     }
 
     private fun drawCompass(direction: Direction) {
-        COMPASS_TARGETS.forEachIndexed { part, target ->
+        fieldLayout.compass.forEachIndexed { part, target ->
             val srcX = direction.compassColumn * COMPASS_WIDTH
             val srcY = COMPASS_SOURCE_Y[part]
             val height = COMPASS_HEIGHT[part]
@@ -1223,10 +1232,6 @@ class PlayField(
         const val WIDTH = 320
         const val HEIGHT = 200
 
-        /** Dialogue colours. */
-        private val FILL = PaletteIndex(183)
-        private val EDGE_LIT = PaletteIndex(181)
-        private val EDGE_SHADED = PaletteIndex(186)
         private val TEXT_COLOUR = GuiColour.WHITE.index
         private val BUTTON_LABEL_COLOUR = GuiColour.WHITE.index
         private val BUTTON_LABEL_HIGHLIGHTED = GuiColour.LIGHT_BLUE.index
@@ -1274,7 +1279,6 @@ class PlayField(
         /** What a champion waiting to change places says, and in what colour. */
         private const val SWAPPING = "Swapping"
         private val NAME_SWAPPING = GuiColour.DARK_RED.index
-        private val BAR_EMPTY = PaletteIndex(184)
 
         /** Room for three figures either side of the word between them. */
         private const val HIT_POINT_FIGURES = 3
@@ -1291,11 +1295,6 @@ class PlayField(
 
         /** A centred label sits as if the font were seven high, whatever it is. */
         private const val CENTRED_LABEL_HEIGHT = 7
-
-        /** A book's tabs other than the open one. */
-        private val TAB_EDGE_LIT = PaletteIndex(177)
-        private val TAB_EDGE_SHADED = PaletteIndex(182)
-        private val TAB_FILL = PaletteIndex(180)
 
         /** Each row of a scroll arrow, from its point down, as a run of pixels. */
         private val ARROW_FROM = listOf(0, 2, 1, 0, 2, 2)
@@ -1327,9 +1326,6 @@ class PlayField(
         private const val COMPASS_WIDTH = 24
         private val COMPASS_SOURCE_Y = listOf(120, 137, 147)
         private val COMPASS_HEIGHT = listOf(17, 10, 10)
-
-        /** EoB2 shpX/shpY from gui_drawCompass. */
-        private val COMPASS_TARGETS = listOf(114 to 131, 79 to 158, 151 to 158)
 
         private const val FACE_SHAPES_TOP = 88
         private const val FACE_SHAPE = 32

@@ -17,7 +17,7 @@ package pl.pelotasplus.eyeofbeholder.data.model
  * - Large items: 64×24 pixels (weapons, shields, armor)
  * - Small items: 32×24 pixels (potions, keys, gems, scrolls)
  *
- * [Companion.shapeOf] maps an item's icon index to a "shape slot" that
+ * [ItemShapes.locate] maps an item's icon index to a "shape slot" that
  * determines the icon's position and size within the sprite sheet.
  *
  * @property name Original filename
@@ -34,8 +34,8 @@ data class Cps(
     val pixels: List<PaletteIndex>,
     val palette: Palette? = null,
 ) {
-    fun getItemIcon(icon: ItemIconId): ItemIcon? {
-        return when (val shape = locate(icon)) {
+    fun getItemIcon(icon: ItemIconId, shapes: ItemShapes, smaller: Int = 0): ItemIcon? {
+        return when (val shape = shapes.locate(icon, smaller)) {
             is ShapeLocation.SmallItem -> ItemIcon(
                 w = shape.w,
                 h = shape.h,
@@ -91,13 +91,6 @@ data class Cps(
     }
 
     /**
-     * Which sheet an icon's shape is on and where. The answer does not depend
-     * on which sheet is asked — the map from icon to shape is one table for
-     * the whole game — so [Companion.shapeOf] says the same without a sheet.
-     */
-    fun locate(icon: ItemIconId): ShapeLocation = shapeOf(icon)
-
-    /**
      * Where a shape sits on the sheet of thrown things.
      *
      * The grid is the small icons' — eight down a column, 32 across by 24
@@ -110,43 +103,6 @@ data class Cps(
         /** A speaker's portrait: four to a file, one per corner. */
         const val PORTRAIT_WIDTH = 160
         const val PORTRAIT_HEIGHT = 96
-
-        /**
-         * Where an icon's shape lives, and so how big the thing is: the small
-         * shapes and the large ones are packed into different sheets, and
-         * which of the two an icon uses is what says whether a thing is small
-         * enough to go somewhere a large one cannot.
-         */
-        fun shapeOf(icon: ItemIconId): ShapeLocation {
-            require(icon.value in shapeMap.indices) {
-                "icon ${icon.value} out of range (0..${shapeMap.size - 1})"
-            }
-
-            val shape = shapeMap[icon.value]
-
-            return when {
-                shape < NUM_LARGE_ITEM_SHAPES -> ShapeLocation.LargeItem(
-                    shapeIndex = shape,
-                    x = (shape / DIV) * 64,
-                    y = (shape % DIV) * MUL,
-                    w = 64,
-                    h = 24,
-                )
-
-                shape < FIRST_SMALL_ITEM_SHAPE -> ShapeLocation.NoShape
-
-                else -> {
-                    val i = shape - FIRST_SMALL_ITEM_SHAPE
-                    ShapeLocation.SmallItem(
-                        shapeIndex = i,
-                        x = (i / DIV) * 32,
-                        y = (i % DIV) * MUL,
-                        w = 32,
-                        h = 24,
-                    )
-                }
-            }
-        }
 
         /**
          * What a thing looks like in the air, where it looks like anything at
@@ -162,78 +118,25 @@ data class Cps(
          * up it. Nothing is drawn for one crossing from side to side — there
          * is no shape for that — and the floor icon serves there.
          */
-        fun inFlightShapeOf(icon: ItemIconId, comingBack: Boolean): ThrownShape? {
-            require(icon.value in shapeMap.indices) {
-                "icon ${icon.value} out of range (0..${shapeMap.size - 1})"
+        fun inFlightShapeOf(icon: ItemIconId, comingBack: Boolean, shapes: ItemShapes): ThrownShape? {
+            require(icon.value in shapes.shapeMap.indices) {
+                "icon ${icon.value} out of range (0..${shapes.shapeMap.size - 1})"
             }
 
-            val goingAway = inFlightMap.getOrElse(shapeMap[icon.value]) { NOTHING_IN_THE_AIR }
+            val goingAway = shapes.inFlight.getOrElse(shapes.shapeMap[icon.value]) { NOTHING_IN_THE_AIR }
             if (goingAway == NOTHING_IN_THE_AIR) return null
 
             val shape = goingAway + if (comingBack) 1 else 0
-            if (shape !in 0 until NUM_THROWN_SHAPES) return null
+            if (shape !in 0 until shapes.thrownShapes) return null
 
             return ThrownShape(
-                x = (shape / DIV) * 32,
-                y = (shape % DIV) * MUL,
-                w = 32,
-                h = 24,
+                x = (shape / shapes.perColumn) * ItemShapes.SMALL_WIDTH,
+                y = (shape % shapes.perColumn) * shapes.rowHeight,
+                w = ItemShapes.SMALL_WIDTH,
+                h = ItemShapes.FULL_HEIGHT,
             )
         }
 
-        private const val NUM_LARGE_ITEM_SHAPES = 11
-        private const val FIRST_SMALL_ITEM_SHAPE = 15
-
-        /** How many shapes the sheet of thrown things holds. */
-        private const val NUM_THROWN_SHAPES = 9
-
         private const val NOTHING_IN_THE_AIR = -1
-
-        /**
-         * Item shape to the first of its two shapes in the air, or -1 for the
-         * many that have none.
-         *
-         * Data, and unreachable by reasoning: nothing about a thing says
-         * whether somebody drew it flying, and a number nudged here shows up
-         * as the wrong object crossing a corridor rather than as anything that
-         * fails.
-         *
-         * Three kinds of thing reach an entry — darts, daggers and arrows.
-         * A rock, a skull and a spear are thrown too and have none, so they
-         * cross a corridor looking as they do on a floor.
-         *
-         * The spear is the odd one: the last four slots point at a pair drawn
-         * for it, and no icon reaches those slots, the icon table's values
-         * stopping one short of them. The picture is there and nothing can
-         * ask for it.
-         */
-        private val inFlightMap = intArrayOf(
-            -1, -1, -1, -1, -1, -1, -1, -1,
-            -1, -1, -1, -1, -1, -1, -1, 0x02,
-            -1, -1, 0x04, -1, 0x06, -1, -1, -1,
-            -1, -1, -1, -1, -1, -1, -1, -1,
-            -1, -1, -1, -1, -1, -1, -1, -1,
-            -1, 0x00, 0x00, 0x00, 0x00,
-        )
-        private const val DIV = 8
-        private const val MUL = 24
-
-        private val shapeMap = intArrayOf(
-            0x00, 0x00, 0x00, 0x05, 0x01, 0x02, 0x03, 0x04,
-            0x03, 0x05, 0x06, 0x06, 0x12, 0x05, 0x0F, 0x12,
-            0x14, 0x08, 0x13, 0x11, 0x15, 0x18, 0x07, 0x07,
-            0x07, 0x1F, 0x09, 0x23, 0x09, 0x09, 0x09, 0x09,
-            0x08, 0x1C, 0x1C, 0x1A, 0x1B, 0x21, 0x1D, 0x1D,
-            0x22, 0x22, 0x22, 0x00, 0x16, 0x00, 0x00, 0x17,
-            0x17, 0x17, 0x17, 0x17, 0x22, 0x21, 0x19, 0x23,
-            0x10, 0x1E, 0x17, 0x25, 0x17, 0x26, 0x12, 0x21,
-            0x17, 0x23, 0x1C, 0x00, 0x20, 0x25, 0x12, 0x18,
-            0x1F, 0x07, 0x07, 0x15, 0x15, 0x0F, 0x03, 0x09,
-            0x1E, 0x1E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1B,
-            0x1B, 0x17, 0x17, 0x16, 0x16, 0x21, 0x08, 0x25,
-            0x25, 0x25, 0x25, 0x28, 0x03, 0x04, 0x21, 0x00,
-            0x17, 0x00, 0x20, 0x24, 0x27, 0x27, 0x1C, 0x27,
-            0x00,
-        )
     }
 }

@@ -4,9 +4,16 @@ import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.DoorIndex
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.Item
+import pl.pelotasplus.eyeofbeholder.data.model.Maz
+import pl.pelotasplus.eyeofbeholder.data.model.SubLevel
+import pl.pelotasplus.eyeofbeholder.data.model.laidOut
+import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.MazRepositoryImpl
@@ -18,9 +25,8 @@ import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 import kotlin.test.Test
 
 /**
- * The first game's dungeon, walls and wall decorations only: its doors'
- * panels, monsters and items are not read yet, so none of these scenes has
- * any in view.
+ * The first game's dungeon: walls, wall decorations and doors. Its monsters
+ * and items are not read yet, so none of these scenes has any in view.
  */
 @Category(NeedsGameData::class)
 class Eob1ViewPortGoldenTest {
@@ -39,11 +45,82 @@ class Eob1ViewPortGoldenTest {
     fun `level1 a decorated wall from the second sheet`() =
         checkGolden("eob1-level1-12x25-north", "LEVEL1.INF", 12, 25, Direction.NORTH)
 
-    private fun checkGolden(name: String, level: String, x: Int, y: Int, direction: Direction) = runBlocking {
+    @Test
+    fun `level1 a door with a button straight ahead`() =
+        checkGolden("eob1-level1-door-near", "LEVEL1.INF", 16, 12, Direction.NORTH)
+
+    @Test
+    fun `level1 a door three squares off`() =
+        checkGolden("eob1-level1-door-far", "LEVEL1.INF", 14, 16, Direction.NORTH)
+
+    @Test
+    fun `level1 a door half open`() =
+        checkGolden("eob1-level1-door-half-open", "LEVEL1.INF", 16, 12, Direction.NORTH) { sub ->
+            sub.copy(maz = sub.maz.withSouthWall(16, 11, Maz.WallType.Door(DoorIndex(0), hasButton = true, state = 2)))
+        }
+
+    @Test
+    fun `level4 a door that parts`() = checkGolden("eob1-level4-door", "LEVEL4.INF", 7, 3, Direction.NORTH)
+
+    @Test
+    fun `level4 a door that parts half open`() = halfOpen("eob1-level4-door-half-open", "LEVEL4.INF", 7, 3)
+
+    @Test
+    fun `level7 a door hung from its lintel`() = checkGolden("eob1-level7-door", "LEVEL7.INF", 25, 17, Direction.NORTH)
+
+    @Test
+    fun `level7 a door hung from its lintel half open`() = halfOpen("eob1-level7-door-half-open", "LEVEL7.INF", 25, 17)
+
+    @Test
+    fun `level10 a door in two halves`() = checkGolden("eob1-level10-door", "LEVEL10.INF", 2, 19, Direction.NORTH)
+
+    @Test
+    fun `level10 a door in two halves half open`() = halfOpen("eob1-level10-door-half-open", "LEVEL10.INF", 2, 19)
+
+    @Test
+    fun `level12 a low door`() = checkGolden("eob1-level12-door", "LEVEL12.INF", 17, 10, Direction.NORTH)
+
+    @Test
+    fun `level12 a low door half open`() = halfOpen("eob1-level12-door-half-open", "LEVEL12.INF", 17, 10)
+
+    @Test
+    fun `level12 an open doorway whose door the level never names`() =
+        checkGolden("eob1-level12-doorway-unnamed", "LEVEL12.INF", 7, 18, Direction.NORTH)
+
+    @Test
+    fun `level1 two things lying a square ahead`() =
+        checkGolden("eob1-level1-items-near", "LEVEL1.INF", 14, 15, Direction.NORTH, items = dungeonItems())
+
+    @Test
+    fun `level1 two things lying two squares ahead`() =
+        checkGolden("eob1-level1-items-far", "LEVEL1.INF", 14, 16, Direction.NORTH, items = dungeonItems())
+
+    private fun dungeonItems(): List<Item> = runBlocking {
+        laidOut(ItemsRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).loadItems().getOrThrow().items)
+    }
+
+    /** The party at [x],[y] facing north, at a door with a button whose panel is two steps open. */
+    private fun halfOpen(name: String, level: String, x: Int, y: Int) =
+        checkGolden(name, level, x, y, Direction.NORTH) { sub ->
+            sub.copy(maz = sub.maz.withSouthWall(x, y - 1, Maz.WallType.Door(DoorIndex(0), hasButton = true, state = 2)))
+        }
+
+    private fun Maz.withSouthWall(x: Int, y: Int, wall: Maz.WallType) =
+        copy(squares = squares.map { if (it.x == x && it.y == y) it.copy(south = wall) else it })
+
+    private fun checkGolden(
+        name: String,
+        level: String,
+        x: Int,
+        y: Int,
+        direction: Direction,
+        items: List<Item> = emptyList(),
+        altered: (SubLevel) -> SubLevel = { it },
+    ) = runBlocking {
         val repository = repository()
-        val sublevel = repository.loadLevel(level).getOrThrow().subLevels.single()
+        val sublevel = altered(repository.loadLevel(level).getOrThrow().subLevels.single())
         val frame = repository.renderPosition(
-            items = emptyList(),
+            items = items,
             monsters = emptyList(),
             sublevel = sublevel,
             playerX = x,
@@ -69,6 +146,7 @@ class Eob1ViewPortGoldenTest {
             ),
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
+            itemShapes = ItemShapes.EOB1,
         )
     }
 }

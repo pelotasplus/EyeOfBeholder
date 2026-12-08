@@ -84,6 +84,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.ForcingADoor
 import pl.pelotasplus.eyeofbeholder.data.model.Font
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
+import pl.pelotasplus.eyeofbeholder.data.model.laidOut
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
@@ -925,24 +927,45 @@ class ViewConeDebugViewModel(
 
         // a save written before the items were part of the world has none, and
         // its champions would be carrying nothing they could be asked about
-        if (saved.world.items.isEmpty()) itemsFromTheQuickStart()
+        if (saved.world.items.isEmpty()) newItems()
     }
 
     /**
      * The party the game ships with, and their belongings with them.
      *
-     * The quick start party's own gear lives past the end of ITEM.DAT, in the
-     * save's table, which is why the items come from there too and not from
-     * the file.
+     * The second game's quick start party's own gear lives past the end of
+     * ITEM.DAT, in the save's table, which is why the items come from there
+     * too and not from the file. The first game has no such save: its party
+     * is made here, and its dungeon is ITEM.DAT laid out.
      */
     private suspend fun resumeNothing() {
-        val save = quickStart() ?: return
-        _state.update { it.copy(game = it.game.copy(champions = save.party)) }
-        carry(save)
+        when (game) {
+            GameTitle.EOB1 -> {
+                val types = itemTypes ?: return
+                itemsRepository.loadItems()
+                    .onSuccess { defs ->
+                        val party = eob1StartingParty(defs.items, types)
+                        _state.update { it.copy(game = it.game.copy(champions = party.champions, items = party.items)) }
+                    }
+                    .onFailure { Logger.e(it) { "Error while making the starting party" } }
+            }
+
+            GameTitle.EOB2 -> {
+                val save = quickStart() ?: return
+                _state.update { it.copy(game = it.game.copy(champions = save.party)) }
+                carry(save)
+            }
+        }
     }
 
-    private suspend fun itemsFromTheQuickStart() {
-        quickStart()?.let(::carry)
+    private suspend fun newItems() {
+        when (game) {
+            GameTitle.EOB1 -> itemsRepository.loadItems()
+                .onSuccess { defs -> _state.update { it.copy(game = it.game.copy(items = laidOut(defs.items))) } }
+                .onFailure { Logger.e(it) { "Error while laying out ITEM.DAT" } }
+
+            GameTitle.EOB2 -> quickStart()?.let(::carry)
+        }
     }
 
     private suspend fun quickStart(): OriginalSave? =
@@ -4301,9 +4324,10 @@ class ViewConeDebugViewModel(
         // only while it is shut, an open doorway having nothing to say.
         if (wall is Maz.WallType.Door) {
             val door = sublevel.doors.getOrNull(wall.doorIndex.value) ?: return false
+            val shift = sublevel.doorGeometry.switchShift(wall.state, stuck = false)
 
             return when {
-                wall.hasButton && ClickedWall.hitsDoorButton(door, x, y) -> {
+                wall.hasButton && ClickedWall.hitsDoorButton(door, x, y, shiftedBy = shift) -> {
                     swingsTheDoor(level, ahead, facingUs, opening = !wall.isOpen)
                     true
                 }
@@ -4460,7 +4484,7 @@ class ViewConeDebugViewModel(
             announceTaking(world.item(shelved))
             world.takingUp(shelved)
         } else {
-            if (Cps.shapeOf(world.held!!.icon) !is Cps.ShapeLocation.SmallItem) {
+            if (game.itemShapes.locate(world.held!!.icon) !is Cps.ShapeLocation.SmallItem) {
                 say(ItemMessages.TOO_LARGE_TO_FIT)
                 drawWords()
                 return
@@ -5523,6 +5547,7 @@ class ViewConeDebugViewModel(
             font = font,
             waitsToBeRead = waitsToBeRead,
             readOff = readOff,
+            waitButton = game.playField.waitButton,
         )
     }
 
@@ -5746,6 +5771,8 @@ class ViewConeDebugViewModel(
                 itemIcons = carriedItemIcons,
                 itemTypes = itemTypes,
                 thrown = thrownShapes,
+                itemShapes = game.itemShapes,
+                fieldLayout = game.playField,
                 preferences = _state.value.preferences,
             )
                 .render(

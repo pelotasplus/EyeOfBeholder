@@ -139,7 +139,7 @@ fun Champion.earning(points: XpPoints, dice: Dice): Champion {
  * ranger, or a multi-class that is one of those — and everybody else is held
  * to two however hardy they are.
  */
-private fun Champion.constitutionHitPointBonus(): Int {
+internal fun Champion.constitutionHitPointBonus(): Int {
     val score = abilities.constitution.current
     val raw = CONSTITUTION_HIT_POINTS.firstNotNullOfOrNull { (band, bonus) -> bonus.takeIf { score in band } } ?: 0
     val warrior = characterClass?.levelledIn.orEmpty().any { it in WARRIORS }

@@ -9,6 +9,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.Item
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIconId
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.Maz
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
@@ -121,6 +122,7 @@ class ViewConeRepositoryImpl(
     private val infRepository: InfRepository,
     private val cpsRepository: CpsRepository,
     private val dcrRepository: DcrRepository,
+    private val itemShapes: ItemShapes,
 ) : ViewConeRepository {
 
     private var smallItemIcons: Cps? = null
@@ -320,6 +322,7 @@ class ViewConeRepositoryImpl(
                                 viewPort.drawDoor(
                                     wallPosition = wallPosition,
                                     door = door,
+                                    geometry = sublevel.doorGeometry,
                                     secondLayer = sublevel.doors.getOrNull(1),
                                     showButton = false,
                                     stuckDoor = true,
@@ -357,11 +360,12 @@ class ViewConeRepositoryImpl(
                             viewPort.drawDoor(
                                 wallPosition = wallPosition,
                                 door = door,
+                                geometry = sublevel.doorGeometry,
                                 secondLayer = sublevel.doors.getOrNull(wallType.doorIndex.value + 1),
                                 showButton = wallType.hasButton,
                                 opened = wallType.state,
                             )
-                        } ?: viewPort.drawUndrawableWall(wallPosition)
+                        } ?: viewPort.drawWall(WallSet.DOOR_FRAME, wallPosition)
                     }
 
                     is Maz.WallType.FixedWall -> {
@@ -752,6 +756,7 @@ class ViewConeRepositoryImpl(
                 place = place,
                 scaleSteps = scaleSteps,
                 nudge = nudgeOf(slot),
+                shapes = itemShapes,
             )
         }
     }
@@ -855,7 +860,7 @@ class ViewConeRepositoryImpl(
         }
 
         if (comingBack != null && thrown != null) {
-            Cps.inFlightShapeOf(what.icon, comingBack)?.let { where ->
+            Cps.inFlightShapeOf(what.icon, comingBack, itemShapes)?.let { where ->
                 return InTheAir(
                     shape = thrown.cut(where.x, where.y, where.w, where.h),
                     mirrored = flying.onTheRightOfItsWay,
@@ -863,7 +868,7 @@ class ViewConeRepositoryImpl(
             }
         }
 
-        val shape = sheetFor(what.icon, small, large)?.getItemIcon(what.icon) ?: return null
+        val shape = sheetFor(what.icon, small, large)?.getItemIcon(what.icon, itemShapes) ?: return null
 
         return InTheAir(shape, mirrored = flying.going == facing.turnedBy(QUARTER_RIGHT))
     }
@@ -908,7 +913,7 @@ class ViewConeRepositoryImpl(
                             // Set into the wall rather than standing on the
                             // floor behind it, so it is measured at the wall.
                             viewPort.at(shelved, hiddenByCloserThings = true) {
-                                viewPort.drawNicheItem(sheet, item.icon, square, dim, nudge)
+                                viewPort.drawNicheItem(sheet, item.icon, square, dim, nudge, itemShapes)
                             }
                         }
                     }
@@ -927,6 +932,7 @@ class ViewConeRepositoryImpl(
                                 place = seenAt,
                                 scaleSteps = scaleSteps,
                                 nudge = nudge,
+                                shapes = itemShapes,
                             )
                         }
                     }
@@ -946,7 +952,7 @@ class ViewConeRepositoryImpl(
      * yields whatever else happens to sit at those coordinates.
      */
     private fun sheetFor(icon: ItemIconId, small: Cps, large: Cps): Cps? =
-        when (small.locate(icon)) {
+        when (itemShapes.locate(icon)) {
             is Cps.ShapeLocation.SmallItem -> small
             is Cps.ShapeLocation.LargeItem -> large
             Cps.ShapeLocation.NoShape -> null
@@ -1035,8 +1041,9 @@ class ViewConeRepositoryImpl(
      *
      * A sublevel defines up to two doors, and a maze is a fixed 32x32 whose
      * unreachable parts keep whatever bytes were left in them — so a wall
-     * asking for a door nobody defined is expected, as long as it stays out of
-     * sight. Level 6 defines one door and its maze asks for two.
+     * asking for a door nobody defined is expected. Most stay out of sight,
+     * but some stand open in plain view with no door ever to close them, and
+     * are drawn as the empty frame they are.
      */
     private fun SubLevel.door(index: DoorIndex, mazX: Int, mazY: Int): Door? =
         doors.getOrNull(index.value).also {

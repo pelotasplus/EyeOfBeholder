@@ -31,7 +31,7 @@ data class WallRenderData(
  * When a wall position contains a door, the renderer first draws the door frame
  * (VCN wall type 2), then overlays the door panel from the door's CPS graphic.
  * Where that panel lands is not a position's own business either way round:
- * [doorPanelLeft] says how far across and [doorPanelTop] how far down, both
+ * [doorPanelLeft] says how far across and [DoorGeometry.doorPanelTop] how far down, both
  * from the doorway rather than from the frame drawn for it. A position chooses
  * only which size of panel and which button.
  *
