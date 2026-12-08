@@ -32,12 +32,14 @@ object ClickedWall {
      *
      * The button is drawn from its own position in the door's picture, and the
      * doorway straight ahead is the one the view is centred on, so what is
-     * drawn and what is clicked are the same rectangle.
+     * drawn and what is clicked are the same rectangle — [shiftedBy] across,
+     * where the door has carried its button aside.
      */
-    fun hitsDoorButton(door: Door, x: Int, y: Int): Boolean {
+    fun hitsDoorButton(door: Door, x: Int, y: Int, shiftedBy: Int = 0): Boolean {
         val button = door.buttons.getOrNull(WITHIN_REACH_BUTTON) ?: return false
+        val left = button.posX + shiftedBy
 
-        return x in (button.posX - SLOP_BEFORE) until (button.posX + button.w + SLOP_AFTER) &&
+        return x in (left - SLOP_BEFORE) until (left + button.w + SLOP_AFTER) &&
             y in (button.posY - SLOP_BEFORE) until (button.posY + button.h + SLOP_AFTER)
     }
 

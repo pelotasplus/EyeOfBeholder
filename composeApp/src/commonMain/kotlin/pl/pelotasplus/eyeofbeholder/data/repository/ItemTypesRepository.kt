@@ -2,6 +2,7 @@ package pl.pelotasplus.eyeofbeholder.data.repository
 
 import co.touchlab.kermit.Logger
 import pl.pelotasplus.eyeofbeholder.data.ByteReader
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.ItemProperties
 import pl.pelotasplus.eyeofbeholder.data.model.ItemType
 import pl.pelotasplus.eyeofbeholder.data.model.ItemTypes
@@ -30,7 +31,8 @@ interface ItemTypesRepository {
 }
 
 class ItemTypesRepositoryImpl(
-    private val resourceRepository: ResourceRepository
+    private val resourceRepository: ResourceRepository,
+    private val game: GameTitle = GameTitle.EOB2,
 ) : ItemTypesRepository {
 
     override suspend fun loadItemTypes(): Result<ItemTypes> = runCatching {
@@ -60,7 +62,7 @@ class ItemTypesRepositoryImpl(
 
         Logger.d(TAG) { "ITEMTYPE.DAT holds ${types.size} kinds of item" }
 
-        ItemTypes(types)
+        ItemTypes(types, game.itemClasses)
     }
 
     companion object {

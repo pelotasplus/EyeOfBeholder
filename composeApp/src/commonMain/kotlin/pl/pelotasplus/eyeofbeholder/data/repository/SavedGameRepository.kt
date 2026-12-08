@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import kotlinx.serialization.json.Json
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
 import pl.pelotasplus.eyeofbeholder.data.model.Preferences
 import pl.pelotasplus.eyeofbeholder.data.model.SavedGame
@@ -17,6 +18,9 @@ import pl.pelotasplus.eyeofbeholder.data.model.SavedGame
  * not write, the other writes a format the game itself cannot read.
  */
 interface SavedGameRepository {
+
+    /** The game's six, in the order the list shows them. */
+    val slots: List<SaveSlot>
 
     /** What is in each slot, for a list to draw. Absent slots are empty ones. */
     suspend fun saved(): Map<SaveSlot, SavedGame>
@@ -40,7 +44,10 @@ interface SavedGameRepository {
 
 class SavedGameRepositoryImpl(
     private val store: SaveStore,
+    game: GameTitle,
 ) : SavedGameRepository {
+
+    override val slots: List<SaveSlot> = SaveSlot.numberedFor(game)
 
     /**
      * A slot that cannot be read is left out of the list rather than shown as
@@ -49,7 +56,7 @@ class SavedGameRepositoryImpl(
      * written, and the difference matters: the bytes are still there.
      */
     override suspend fun saved(): Map<SaveSlot, SavedGame> =
-        store.written().mapNotNull { slot ->
+        store.written().filter { it in slots }.mapNotNull { slot ->
             load(slot)
                 .onFailure { Logger.e(it) { "Cannot read what is saved in ${slot.name}" } }
                 .getOrNull()

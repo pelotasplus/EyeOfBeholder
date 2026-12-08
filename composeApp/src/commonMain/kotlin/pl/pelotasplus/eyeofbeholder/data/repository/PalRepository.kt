@@ -49,11 +49,14 @@ class PalRepositoryImpl(
         }
     }
 
+    // A component is six bits. The first game sets the two above them at
+    // random, so they are dropped rather than read as part of the colour.
     private fun convert6bitTo8bit(byte: Int): Int {
-        return ((byte * 255) / 63)
+        return (((byte and SIX_BITS) * 255) / 63)
     }
 
     companion object {
         private const val PALETTE_SIZE = 256
+        private const val SIX_BITS = 0x3F
     }
 }

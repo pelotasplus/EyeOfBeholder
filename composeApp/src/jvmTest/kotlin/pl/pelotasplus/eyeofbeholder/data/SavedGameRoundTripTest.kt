@@ -5,6 +5,7 @@ import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.Maz
@@ -49,7 +50,7 @@ import kotlin.test.assertTrue
 class SavedGameRoundTripTest {
 
     private val store = FileSaveStore(createTempDirectory("eob-saves").toFile())
-    private val repository = SavedGameRepositoryImpl(store)
+    private val repository = SavedGameRepositoryImpl(store, GameTitle.EOB2)
 
     private val champions = runBlocking {
         OriginalSaveRepositoryImpl(ResourceRepositoryImpl())
@@ -93,7 +94,7 @@ class SavedGameRoundTripTest {
      */
     @Test
     fun `what was still in the air comes back with it`() = runBlocking {
-        val slot = SaveSlot.numbered[4]
+        val slot = repository.slots[4]
         repository.save(slot, "flying", 0, 5, champions = champions, world = world).getOrThrow()
 
         assertEquals(listOf(stillFlying), repository.load(slot).getOrThrow().world.inFlight)
@@ -105,7 +106,7 @@ class SavedGameRoundTripTest {
         val gapped = SpellPages(
             listOf(SpellSlot.Learning(Spell.SHIELD), SpellSlot.Ready(Spell.MAGIC_MISSILE)) + List(78) { SpellSlot.Empty },
         )
-        val slot = SaveSlot.numbered[3]
+        val slot = repository.slots[3]
         repository.save(slot, "gapped", 0, 5, champions = champions.map { it.copy(mageSpells = gapped) }, world = world).getOrThrow()
 
         assertEquals(
@@ -117,7 +118,7 @@ class SavedGameRoundTripTest {
     @Test
     fun `a world saved and loaded is the world that was saved`() = runBlocking {
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "LEVEL5",
             savedAt = 1_754_000_000_000,
             level = 5,
@@ -125,7 +126,7 @@ class SavedGameRoundTripTest {
             world = world,
         ).getOrThrow()
 
-        val loaded = repository.load(SaveSlot.numbered.first()).getOrThrow()
+        val loaded = repository.load(repository.slots.first()).getOrThrow()
 
         assertEquals(SavedGame.VERSION, loaded.version)
         assertEquals("LEVEL5", loaded.description)
@@ -148,7 +149,7 @@ class SavedGameRoundTripTest {
         )
 
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "auto",
             savedAt = 0,
             level = 5,
@@ -157,13 +158,13 @@ class SavedGameRoundTripTest {
             messages = said,
         ).getOrThrow()
 
-        assertEquals(said, repository.load(SaveSlot.numbered.first()).getOrThrow().messages)
+        assertEquals(said, repository.load(repository.slots.first()).getOrThrow().messages)
     }
 
     /** A save written before the bar was kept still opens, with an empty one. */
     @Test
     fun `a save from before messages were kept reads as having none`() = runBlocking {
-        val slot = SaveSlot.numbered[3]
+        val slot = repository.slots[3]
         repository.save(slot, "older", 0, 5, champions = champions, world = world).getOrThrow()
 
         assertEquals(emptyList(), repository.load(slot).getOrThrow().messages)
@@ -184,7 +185,7 @@ class SavedGameRoundTripTest {
             .visiting(elsewhere, Location(1, 2))
 
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "LEVEL5",
             savedAt = 1_754_000_000_000,
             level = 5,
@@ -193,7 +194,7 @@ class SavedGameRoundTripTest {
         ).getOrThrow()
 
         val loaded = GameState.restoredFrom(
-            repository.load(SaveSlot.numbered.first()).getOrThrow().world,
+            repository.load(repository.slots.first()).getOrThrow().world,
             on = 5,
         )
 
@@ -211,7 +212,7 @@ class SavedGameRoundTripTest {
         val chosen = Preferences(sounds = false, barGraphs = false)
 
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "LEVEL5",
             savedAt = 1_754_000_000_000,
             level = 5,
@@ -220,14 +221,14 @@ class SavedGameRoundTripTest {
             preferences = chosen,
         ).getOrThrow()
 
-        assertEquals(chosen, repository.load(SaveSlot.numbered.first()).getOrThrow().preferences)
+        assertEquals(chosen, repository.load(repository.slots.first()).getOrThrow().preferences)
     }
 
     /** A save written before they were kept comes back with what the game starts on. */
     @Test
     fun `a save from before the preferences reads as the game's own`() = runBlocking {
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "LEVEL5",
             savedAt = 1_754_000_000_000,
             level = 5,
@@ -235,14 +236,14 @@ class SavedGameRoundTripTest {
             world = world,
         ).getOrThrow()
 
-        assertEquals(Preferences(), repository.load(SaveSlot.numbered.first()).getOrThrow().preferences)
+        assertEquals(Preferences(), repository.load(repository.slots.first()).getOrThrow().preferences)
     }
 
     /** A save written before there was a map reads as one nobody has drawn. */
     @Test
     fun `a save from before the map reads as unmapped`() = runBlocking {
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "LEVEL5",
             savedAt = 1_754_000_000_000,
             level = 5,
@@ -251,7 +252,7 @@ class SavedGameRoundTripTest {
         ).getOrThrow()
 
         val loaded = GameState.restoredFrom(
-            repository.load(SaveSlot.numbered.first()).getOrThrow().world,
+            repository.load(repository.slots.first()).getOrThrow().world,
             on = 5,
         )
 
@@ -296,7 +297,7 @@ class SavedGameRoundTripTest {
 
     @Test
     fun `an empty slot reads as empty rather than as a broken save`() = runBlocking {
-        val untouched = SaveSlot.numbered.last()
+        val untouched = repository.slots.last()
 
         assertNull(store.read(untouched))
         assertTrue(repository.load(untouched).isFailure)
@@ -305,15 +306,15 @@ class SavedGameRoundTripTest {
 
     @Test
     fun `erasing a slot empties it and leaves the others alone`() = runBlocking {
-        val kept = SaveSlot.numbered[1]
-        val dropped = SaveSlot.numbered[2]
+        val kept = repository.slots[1]
+        val dropped = repository.slots[2]
 
         listOf(kept, dropped).forEach {
             repository.save(it, it.name, 0, 5, champions = champions, world = world).getOrThrow()
         }
         repository.erase(dropped).getOrThrow()
 
-        assertEquals(setOf(kept), repository.saved().keys - SaveSlot.numbered.first())
+        assertEquals(setOf(kept), repository.saved().keys - repository.slots.first())
     }
 
     /**
@@ -322,13 +323,13 @@ class SavedGameRoundTripTest {
      */
     @Test
     fun `there are six slots and they are all there is`() {
-        assertEquals(6, SaveSlot.numbered.size)
-        assertEquals(SaveSlot.numbered, SaveSlot.all)
+        assertEquals(6, repository.slots.size)
+        assertEquals(repository.slots, SaveSlot.all.filter { it in repository.slots })
     }
 
     private suspend fun restore(): GameState {
         repository.save(
-            slot = SaveSlot.numbered.first(),
+            slot = repository.slots.first(),
             description = "auto",
             savedAt = 0,
             level = 5,
@@ -336,7 +337,7 @@ class SavedGameRoundTripTest {
             world = world,
         ).getOrThrow()
 
-        val saved = repository.load(SaveSlot.numbered.first()).getOrThrow()
+        val saved = repository.load(repository.slots.first()).getOrThrow()
         return GameState.restoredFrom(saved.world, on = saved.level)
     }
 

@@ -1,11 +1,13 @@
 package pl.pelotasplus.eyeofbeholder.data
 
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import pl.pelotasplus.eyeofbeholder.agent.AgentLink
 import pl.pelotasplus.eyeofbeholder.agent.AgentTime
 import pl.pelotasplus.eyeofbeholder.data.model.Debugging
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.TheGameIsWatched
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Location
@@ -23,6 +25,8 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ItemTypesRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.MazRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.NotPlaying
+import pl.pelotasplus.eyeofbeholder.data.model.OriginalSave
+import pl.pelotasplus.eyeofbeholder.data.repository.OriginalSaveRepository
 import pl.pelotasplus.eyeofbeholder.data.repository.OriginalSaveRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.PalRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.PlayingSound
@@ -45,7 +49,7 @@ import pl.pelotasplus.eyeofbeholder.features.view_cone_debug.ViewConeDebugViewMo
  * model, and the wiring between the two has its own faults: an event can be
  * raised and its script never run, and nothing below this can see that.
  */
-class ThePlayField {
+class ThePlayField(game: GameTitle = GameTitle.EOB2, audioSink: AudioSink = NothingHeard()) {
 
     /** Every save the field wrote, which is nobody's but this test's. */
     class SavesInMemory : SaveStore {
@@ -70,7 +74,7 @@ class ThePlayField {
         override fun stopAll() = Unit
     }
 
-    private val resources = ResourceRepositoryImpl()
+    private val resources = ResourceRepositoryImpl(game)
     private val pal = PalRepositoryImpl(resources)
     private val cps = CpsRepositoryImpl(resources)
     private val maz = MazRepositoryImpl(resources)
@@ -78,31 +82,44 @@ class ThePlayField {
     private val vcn = VcnRepositoryImpl(resources)
     private val dec = DecRepositoryImpl(resources)
     private val dcr = DcrRepositoryImpl(resources)
-    private val inf = InfRepositoryImpl(resources, maz, vmp, vcn, pal, cps, dec)
+    private val inf = InfRepositoryImpl(resources, maz, vmp, vcn, pal, cps, dec, game)
 
     val saves = SavesInMemory()
+
+    /** Every original save file the game asked for, by name. */
+    val originalSavesRead = mutableListOf<String>()
+
+    private val originalSaves = object : OriginalSaveRepository {
+        private val real = OriginalSaveRepositoryImpl(resources)
+
+        override suspend fun loadOriginalSave(name: String): Result<OriginalSave> {
+            originalSavesRead += name
+            return real.loadOriginalSave(name)
+        }
+    }
 
     /** The clock an agent would drive; real time unless a test takes it over. */
     val agentTime = AgentTime()
 
     val viewModel = ViewConeDebugViewModel(
-        viewConeRepository = ViewConeRepositoryImpl(inf, cps, dcr),
+        viewConeRepository = ViewConeRepositoryImpl(inf, cps, dcr, game.itemShapes),
         cpsRepository = cps,
         dialogueTextRepository = DialogueTextRepositoryImpl(resources),
         fontRepository = FontRepositoryImpl(resources),
         palRepository = pal,
         creditsRepository = CreditsRepositoryImpl(resources),
-        originalSaveRepository = OriginalSaveRepositoryImpl(resources),
-        savedGames = SavedGameRepositoryImpl(saves),
-        itemTypesRepository = ItemTypesRepositoryImpl(resources),
+        originalSaveRepository = originalSaves,
+        savedGames = SavedGameRepositoryImpl(saves, game),
+        itemTypesRepository = ItemTypesRepositoryImpl(resources, game),
         itemsRepository = ItemsRepositoryImpl(resources),
         soundRepository = SoundRepositoryImpl(resources),
-        audioSink = NothingHeard(),
+        audioSink = audioSink,
         debugging = Debugging(),
         // Nothing on a bench is ever hidden, so the clocks run throughout.
         watched = TheGameIsWatched(),
         agentTime = agentTime,
         agentLink = AgentLink(agentTime),
+        game = game,
     )
 
     /** Opens a floor with the party standing on [at], and waits for it. */
@@ -136,6 +153,13 @@ class ThePlayField {
             throw AssertionError("waited for $what and it never came", e)
         }
     }
+
+    /**
+     * Clears the view model as leaving the game does. Its clocks otherwise run
+     * to the end of the suite, holding the level they opened, and the suite
+     * shares one heap.
+     */
+    fun leave() = ViewModelStore().apply { put("game", viewModel) }.clear()
 
     private companion object {
         const val A_WHILE = 20_000L

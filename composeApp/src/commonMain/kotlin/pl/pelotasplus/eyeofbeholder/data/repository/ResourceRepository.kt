@@ -5,6 +5,7 @@ import eyeofbeholder.composeapp.generated.resources.Res
 import pl.pelotasplus.eyeofbeholder.data.ByteReader
 import pl.pelotasplus.eyeofbeholder.data.LCWHelper
 import pl.pelotasplus.eyeofbeholder.data.RleHelper
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Palette
 
 /**
@@ -14,7 +15,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Palette
  * accessed via `Res.readBytes()`. This repository handles:
  * - Raw file I/O ([readResource])
  * - LCW decompression ([decompressResource]) for .CPS, .VCN, .INF files
- * - Asset discovery via [listResources] from the 250+ file manifest
+ * - Asset discovery via [listResources] from the game's `manifest.txt`
  *
  * ## Compressed file header format
  * Files like .CPS and .VCN have a standard header before the LCW data:
@@ -43,249 +44,30 @@ data class DecompressedResource(
     val palette: Palette?,
 )
 
-class ResourceRepositoryImpl() : ResourceRepository {
+/**
+ * Reads [game]'s files. A path names a file as `files/NAME`, whichever game
+ * it belongs to; it is read from `files/<folder>/NAME`, where the staging
+ * step put it.
+ */
+class ResourceRepositoryImpl(private val game: GameTitle = GameTitle.EOB2) : ResourceRepository {
     private val TAG = "ResourceRepository"
-    private val manifest = listOf(
-        "AIRSEAL.CPS",
-        "ALTAR.CPS",
-        "ANT.CPS",
-        "ASERVANT.CPS",
-        "AZURE.ADL",
-        "AZURE.DEC",
-        "AZURE.EGA",
-        "AZURE.PAL",
-        "AZURE.SND",
-        "AZURE1.CPS",
-        "AZURE2.CPS",
-        "BADMOOD.CPS",
-        "BASILISK.CPS",
-        "BEHOLDER.CPS",
-        "BEHOLDER.DCR",
-        "BLOOD.CPS",
-        "BORDER.CPS",
-        "BROWN.DEC",
-        "BROWN1.CPS",
-        "BROWN2.CPS",
-        "BROWN3.CPS",
-        "BULETTE.CPS",
-        "CATACOMB.ADL",
-        "CATACOMB.SND",
-        "CHARGEN.CPS",
-        "CHARGENA.CPS",
-        "CHARGENB.CPS",
-        "CHOICE.CPS",
-        "CLERIC1.CPS",
-        "CLERIC1.DCR",
-        "CLERIC2.CPS",
-        "CLERIC2.DCR",
-        "CLERIC3.CPS",
-        "CLERIC3.DCR",
-        "COIN.CPS",
-        "CREDITS.CPS",
-        "CREDITS.TXT",
-        "CREDITS2.CPS",
-        "CREDITS3.CPS",
-        "CRIMRING.CPS",
-        "CRIMSON.CPS",
-        "CRIMSON.DEC",
-        "CRIMSON.EGA",
-        "CRIMSON.PAL",
-        "CRIMSON.VCN",
-        "CRIMSON.VMP",
-        "CRIMSON1.ADL",
-        "CRIMSON1.SND",
-        "CRIMSON2.ADL",
-        "CRIMSON2.CPS",
-        "CRIMSON2.SND",
-        "CRYSTAL.CPS",
-        "CUBE.CPS",
-        "DARKMOON.CPS",
-        "DECORATE.CPS",
-        "DESTROY0.CPS",
-        "DESTROY1.CPS",
-        "DESTROY2.CPS",
-        "DESTROY3.CPS",
-        "DOOR1.CPS",
-        "DOOR2.CPS",
-        "DOORWAY1.CPS",
-        "DOORWAY2.CPS",
-        "DRAGON.CPS",
-        "DRAGON.DCR",
-        "DRAGON1.CPS",
-        "DRAGON2.CPS",
-        "DRAN.CPS",
-        "DRANAZ3.CPS",
-        "DRANSL2.CPS",
-        "DRANX.CPS",
-        "DREAM.CPS",
-        "DUNG.EGA",
-        "DUNG.PAL",
-        "DUNG.VCN",
-        "DUNG.VMP",
-        "EOBDATA0.SAV",
-        "EOSPREFS.DAT",
-        "FADING.DAT",
-        "FINALE1.ADL",
-        "FINALE1.SND",
-        "FINALE2.ADL",
-        "FINALE2.SND",
-        "FINALE_0.PAL",
-        "FINALE_1.PAL",
-        "FINALE_2.PAL",
-        "FINALE_3.PAL",
-        "FINALE_4.PAL",
-        "FINALE_5.PAL",
-        "FINALE_6.PAL",
-        "FINALE_7.PAL",
-        "FONT6.FNT",
-        "FONT8.FNT",
-        "FOREST.ADL",
-        "FOREST.CPS",
-        "FOREST.DEC",
-        "FOREST.EGA",
-        "FOREST.PAL",
-        "FOREST.SND",
-        "FOREST.VCN",
-        "FOREST.VMP",
-        "FRGIANT.CPS",
-        "FSNAKE.CPS",
-        "GARGOYLE.CPS",
-        "GASSPORE.CPS",
-        "GLASS.CPS",
-        "GUARD1.CPS",
-        "GUARD1.DCR",
-        "GUARD2.CPS",
-        "GUARD2.DCR",
-        "GUARDIAN.CPS",
-        "HEAD.CPS",
-        "HELLHND.CPS",
-        "HEROES.CPS",
-        "HURRY1.CPS",
-        "HURRY2.CPS",
-        "IMPLODE.CPS",
-        "INTRO.ADL",
-        "INTRO.CPS",
-        "INTRO.EGA",
-        "INTRO.SND",
-        "INVENT.CPS",
-        "ITEM.DAT",
-        "ITEMICN.CPS",
-        "ITEML1.CPS",
-        "ITEMS1.CPS",
-        "ITEMTYPE.DAT",
-        "KHELBAN1.CPS",
-        "KHELBAN2.CPS",
-        "KHELBAN3.CPS",
-        "KHELBAN4.CPS",
-        "KHELBAN5.CPS",
-        "KHELBAN6.CPS",
-        "KHELBEN.CPS",
-        "KHELDRAN.CPS",
-        "LEVEL1.INF",
-        "LEVEL1.MAZ",
-        "LEVEL10.INF",
-        "LEVEL10.MAZ",
-        "LEVEL11.INF",
-        "LEVEL11.MAZ",
-        "LEVEL12.INF",
-        "LEVEL12.MAZ",
-        "LEVEL13.INF",
-        "LEVEL13.MAZ",
-        "LEVEL14.INF",
-        "LEVEL14.MAZ",
-        "LEVEL15.INF",
-        "LEVEL15.MAZ",
-        "LEVEL16.INF",
-        "LEVEL2.INF",
-        "LEVEL2.MAZ",
-        "LEVEL3.INF",
-        "LEVEL3.MAZ",
-        "LEVEL4.INF",
-        "LEVEL4.MAZ",
-        "LEVEL5.INF",
-        "LEVEL5.MAZ",
-        "LEVEL6.INF",
-        "LEVEL6.MAZ",
-        "LEVEL7.INF",
-        "LEVEL7.MAZ",
-        "LEVEL8.INF",
-        "LEVEL8.MAZ",
-        "LEVEL9.INF",
-        "LEVEL9.MAZ",
-        "LEVELS.TMP",
-        "MAGE.CPS",
-        "MAGE.DCR",
-        "MAGIC.CPS",
-        "MANTIS.CPS",
-        "MANTIS.DCR",
-        "MAP.CPS",
-        "MEDUSA.CPS",
-        "MENU.CPS",
-        "MENU.EGA",
-        "MEZANINE.ADL",
-        "MEZANINE.SND",
-        "MEZZ.DAT",
-        "MEZZ.DEC",
-        "MEZZ.EGA",
-        "MEZZ.PAL",
-        "MEZZ.VCN",
-        "MEZZ.VMP",
-        "MEZZ1.CPS",
-        "MEZZ2.CPS",
-        "MGA.OVL",
-        "MINDFLAY.CPS",
-        "MMOUTH1.CPS",
-        "MMOUTH2.CPS",
-        "OUTPORTS.CPS",
-        "OUTTAKE.CPS",
-        "PALETTE.COL",
-        "PALETTE0.PAL",
-        "PALETTE1.PAL",
-        "PALETTE2.PAL",
-        "PALETTE3.PAL",
-        "PALETTE4.PAL",
-        "PLAYFLD.CPS",
-        "PORTALA.CPS",
-        "PORTALB.CPS",
-        "SALAMNDR.CPS",
-        "SETUP.EXE",
-        "SHRUNKEN.CPS",
-        "SILVER.ADL",
-        "SILVER.DEC",
-        "SILVER.EGA",
-        "SILVER.PAL",
-        "SILVER.SND",
-        "SILVER.VCN",
-        "SILVER.VMP",
-        "SILVER1.CPS",
-        "SILVER2.CPS",
-        "SKELWAR.CPS",
-        "SOUT1.CPS",
-        "SOUT2.CPS",
-        "SOUT3.CPS",
-        "SOUT4.CPS",
-        "SOUT5.CPS",
-        "SPIDER.CPS",
-        "START.EXE",
-        "STONEGIA.CPS",
-        "STREET1.CPS",
-        "STREET2.CPS",
-        "SUICIDE.CPS",
-        "TANGLOR.CPS",
-        "TEXT.DAT",
-        "THANKS.CPS",
-        "THROWN.CPS",
-        "WASP.CPS",
-        "WESTWOOD.CPS",
-        "WILLOWIS.CPS",
-        "WINDING.CPS",
-        "WOLF.CPS",
-        "XGA.OVL",
-    )
+
+    private var manifest: List<String>? = null
 
     override suspend fun readResource(path: String): UByteArray {
-        return Res.readBytes(path).asUByteArray()
+        return Res.readBytes(inTheGamesFolder(path)).asUByteArray()
     }
+
+    private fun inTheGamesFolder(path: String): String {
+        require(path.startsWith(FILES)) { "$path is not under $FILES" }
+        return "$FILES${game.folder}/${path.removePrefix(FILES)}"
+    }
+
+    private suspend fun manifest(): List<String> =
+        manifest ?: Res.readBytes("$FILES${game.folder}/$MANIFEST").decodeToString()
+            .lines()
+            .filter { it.isNotBlank() }
+            .also { manifest = it }
 
     override suspend fun decompressResource(path: String): DecompressedResource {
         val bytes = readResource(path)
@@ -346,12 +128,15 @@ class ResourceRepositoryImpl() : ResourceRepository {
 
     override suspend fun listResources(extension: String): Result<List<String>> {
         return runCatching {
-            manifest.filter { it.endsWith(extension, ignoreCase = true) }
+            manifest().filter { it.endsWith(extension, ignoreCase = true) }
                 .also { Logger.d(TAG) { "listResources: $extension got $it" } }
         }
     }
 
     companion object {
+        private const val FILES = "files/"
+        private const val MANIFEST = "manifest.txt"
+
         private const val HEADER_SIZE = 10
 
         private const val COMPRESSION_NONE = 0

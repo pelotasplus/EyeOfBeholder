@@ -3,6 +3,8 @@ package pl.pelotasplus.eyeofbeholder.data.di
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.dsl.module
 import pl.pelotasplus.eyeofbeholder.data.model.Debugging
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.di.GameChoice
 import pl.pelotasplus.eyeofbeholder.data.model.TheGameIsWatched
 import pl.pelotasplus.eyeofbeholder.agent.AgentLink
 import pl.pelotasplus.eyeofbeholder.agent.AgentTime
@@ -43,10 +45,30 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ViewConeRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepository
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 
-@OptIn(ExperimentalResourceApi::class)
+/**
+ * What lives as long as the app does, whichever game is being played. The
+ * repositories are in [gameDataModule], built again for each game.
+ */
 val sharedDataModule = module {
-    factory<ResourceRepository> {
-        ResourceRepositoryImpl()
+    // The Debug menu sets these and the play field reads them, so there has to
+    // be one of it.
+    single { Debugging() }
+
+    // The screen sets this and the clocks read it, so likewise one.
+    single { TheGameIsWatched() }
+    single { AgentTime() }
+    single { AgentLink(get()) }
+    single { GameChoice(getKoin(), get()) }
+}
+
+/** Everything that reads [game]'s files, loaded while that game is chosen. */
+@OptIn(ExperimentalResourceApi::class)
+fun gameDataModule(game: GameTitle) = module {
+    single { game }
+
+    // One per game: it reads the game's file list once and keeps it.
+    single<ResourceRepository> {
+        ResourceRepositoryImpl(game)
     }
     factory<PalRepository> {
         PalRepositoryImpl(get())
@@ -64,7 +86,7 @@ val sharedDataModule = module {
         OriginalSaveRepositoryImpl(get())
     }
     factory<SavedGameRepository> {
-        SavedGameRepositoryImpl(get())
+        SavedGameRepositoryImpl(get(), game)
     }
 
     factory<CpsRepository> {
@@ -74,7 +96,7 @@ val sharedDataModule = module {
         ItemsRepositoryImpl(get())
     }
     factory<ItemTypesRepository> {
-        ItemTypesRepositoryImpl(get())
+        ItemTypesRepositoryImpl(get(), game)
     }
     factory<DecRepository> {
         DecRepositoryImpl(get())
@@ -83,7 +105,7 @@ val sharedDataModule = module {
         DcrRepositoryImpl(get())
     }
     factory<InfRepository> {
-        InfRepositoryImpl(get(), get(), get(), get(), get(), get(), get())
+        InfRepositoryImpl(get(), get(), get(), get(), get(), get(), get(), game)
     }
     factory<MazRepository> {
         MazRepositoryImpl(get())
@@ -95,7 +117,7 @@ val sharedDataModule = module {
         VmpRepositoryImpl(get())
     }
     factory<ViewConeRepository> {
-        ViewConeRepositoryImpl(get(), get(), get())
+        ViewConeRepositoryImpl(get(), get(), get(), game.itemShapes)
     }
 
     // One of these, not one per caller: what it holds is a cache of clips that
@@ -103,13 +125,4 @@ val sharedDataModule = module {
     single<SoundRepository> {
         SoundRepositoryImpl(get())
     }
-
-    // The Debug menu sets these and the play field reads them, so there has to
-    // be one of it.
-    single { Debugging() }
-
-    // The screen sets this and the clocks read it, so likewise one.
-    single { TheGameIsWatched() }
-    single { AgentTime() }
-    single { AgentLink(get()) }
 }

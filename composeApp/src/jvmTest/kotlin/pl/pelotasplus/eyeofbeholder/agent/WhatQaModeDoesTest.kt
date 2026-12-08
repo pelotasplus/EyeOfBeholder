@@ -11,6 +11,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.CharacterClass
 import pl.pelotasplus.eyeofbeholder.data.model.Projectile
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.ThrownSpell
 import pl.pelotasplus.eyeofbeholder.data.model.TurningUndead
 import pl.pelotasplus.eyeofbeholder.data.model.Holding
@@ -369,8 +370,8 @@ class WhatQaModeDoesTest {
         val shut = Location(19, 16)
         val walled = game.wallsChanged(12, shut, WALL_OF_FORCE_BYTE)
 
-        SavedGameRepositoryImpl(field.saves).save(
-            slot = SaveSlot.numbered.first(),
+        SavedGameRepositoryImpl(field.saves, GameTitle.EOB2).save(
+            slot = SaveSlot.numberedFor(GameTitle.EOB2).first(),
             description = "Back later",
             savedAt = 0,
             level = 12,

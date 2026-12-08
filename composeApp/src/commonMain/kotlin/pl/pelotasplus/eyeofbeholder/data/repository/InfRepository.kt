@@ -9,6 +9,11 @@ import pl.pelotasplus.eyeofbeholder.data.model.Dec
 import pl.pelotasplus.eyeofbeholder.data.model.Decoration
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Door
+import pl.pelotasplus.eyeofbeholder.data.model.DoorShapeSet
+import pl.pelotasplus.eyeofbeholder.data.model.Eob1DoorHeader
+import pl.pelotasplus.eyeofbeholder.data.model.eob1DoorGeometry
+import pl.pelotasplus.eyeofbeholder.data.model.eob1Doors
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.Ticks
@@ -114,7 +119,8 @@ class InfRepositoryImpl(
     private val vcnRepository: VcnRepository,
     private val palRepository: PalRepository,
     private val cpsRepository: CpsRepository,
-    private val decRepository: DecRepository
+    private val decRepository: DecRepository,
+    private val game: GameTitle = GameTitle.EOB2,
 ) : InfRepository {
 
     private val TAG = "InfRepository"
@@ -122,11 +128,18 @@ class InfRepositoryImpl(
     override suspend fun loadInf(name: String): Result<Inf> {
         return runCatching {
             val decompressed = resourceRepository.decompressResource("files/$name").bytes
-            decodeInf(name, decompressed)
+            when (game) {
+                GameTitle.EOB1 -> decodeEob1Inf(name, decompressed)
+                GameTitle.EOB2 -> decodeInf(name, decompressed)
+            }
         }
     }
 
     override suspend fun loadScript(name: String): Result<List<Script>> {
+        if (game == GameTitle.EOB1) {
+            Logger.w(TAG) { "EoB1 level scripts are not read yet: $name" }
+            return Result.success(emptyList())
+        }
         return runCatching {
             val decompressed = resourceRepository.decompressResource("files/$name").bytes
             val reader = ByteReader(decompressed)
@@ -206,71 +219,7 @@ class InfRepositoryImpl(
             cmd = reader.readU8()
             check(cmd == 0xEC) { "expected 0xFF, got 0x${cmd.toHexString()}" }
 
-            val decorations = mutableListOf<Decoration>()
-
-            var dec: Dec? = null
-            var cps: Cps? = null
-
-            val decorationBlocks = reader.readU16LE()
-            Logger.d(TAG) { "Decorations block count $decorationBlocks" }
-            repeat(decorationBlocks) {
-                cmd = reader.readU8()
-                if (cmd == 0xEC) {
-                    // read decorations
-                    val cpsName = reader.readString(13).uppercase() + ".CPS"
-                    val decName = reader.readString(13).uppercase()
-                    dec = decRepository.loadDec(decName).getOrThrow()
-                    cps = cpsRepository.loadCps(cpsName).getOrThrow()
-                    Logger.d(TAG) { "Decoration: CPS: $cps" }
-                    Logger.d(TAG) { "Decoration: DEC: $dec" }
-                    dec.decorations.forEach { decoration ->
-                        Logger.d(TAG) { "Decoration $decoration" }
-                    }
-                } else if (cmd == 0xFB) {
-                    // assign decorations
-                    /**
-                     * struct WallMapping
-                     * {
-                     *    unsigned char wallMappingIndex; /* This is the index used by the .maz file. */
-                     *    unsigned char wallType; /* Index to what backdrop wall type that is being used. */
-                     *    unsigned char decorationID; /* Index to and optional overlay decoration image in
-                     *                                   the DecorationData.decorations array in the
-                     *                                   [[eob.dat|.dat]] files. */
-                     *    unsigned char unknownFlags1;
-                     *    unsigned char unknownFlags2;
-                     * };
-                     */
-                    val decorationWallIndex = reader.readU8() // wallIndex
-                    val wallType = reader.readU8() // vmpIndex
-                    val decorationID = reader.readI8() // decIndex
-                    val specialType = reader.readU8() // specialType
-                    val flags = WallFlags(reader.readU8())
-
-                    Logger.d(TAG) { "Assigning decorations: decorationWallIndex: $decorationWallIndex wallType: $wallType decorationID: $decorationID specialType: $specialType flags: $flags" }
-
-                    if (decorationID != -1) {
-                        val matchingDecoration =
-                            dec!!.decorations.firstOrNull { it.index == decorationID }
-                        check(matchingDecoration != null) {
-                            "Decoration ID $decorationID not found in DEC"
-                        }
-                    }
-
-                    decorations.add(
-                        Decoration(
-                            decorationWallIndex = decorationWallIndex,
-                            wallType = wallType,
-                            decorationID = decorationID,
-                            specialType = specialType,
-                            flags = flags,
-                            cps = cps!!,
-                            dec = dec!!
-                        )
-                    )
-                } else {
-                    check(false) { "Unexpected cmd $cmd" }
-                }
-            }
+            val decorations = readDecorations(reader, NAME_LENGTH)
 
             val scriptTimers = readScriptTimers(reader)
             scriptTimers.forEach {
@@ -317,6 +266,159 @@ class InfRepositoryImpl(
             "After reading main level and all sublevels expected to be at offset $offsetBlockB but is at offset ${reader.offset}"
         }
 
+        return finishBlocksBAndC(name, reader, subLevels)
+    }
+
+    /**
+     * A level of the first game. Its Block A is a single level laid out
+     * differently from the second game's:
+     *
+     * ```
+     * u16        where the script begins (not read yet)
+     * 12 bytes   maze file name
+     * 12 bytes   wall set name: its .VMP, .VCN and .PAL
+     * 12 bytes   unused here
+     * 4 bytes    the two doors: picture and shape slot of each, 0xFF none
+     * u8, u16    script timer mode and ticks
+     * u16        steps until the square at 0x0 is called
+     * 2 × 13     monster sheets: a slot byte (0xFF none), then a 12-byte name
+     * pairs      monster timers: slot and interval, until 0xFF
+     * 30 × 14    the monsters the level starts with
+     * u16 + …    decorations, as in the second game but with 12-byte names
+     * ```
+     *
+     * Only what draws the walls and doors is kept: the monsters and the script
+     * are not read yet, and say so.
+     */
+    private suspend fun decodeEob1Inf(name: String, bytes: UByteArray): Inf {
+        val levelNumber = name.replace("LEVEL", "").replace(".INF", "").toInt()
+        val reader = ByteReader(bytes)
+
+        reader.readU16LE()
+        val mazName = reader.readString(EOB1_NAME_LENGTH).uppercase()
+        val wallSet = reader.readString(EOB1_NAME_LENGTH).uppercase()
+        reader.skip(EOB1_NAME_LENGTH)
+        val doorHeader = Eob1DoorHeader(first = readEob1Door(reader, 0), second = readEob1Door(reader, 1))
+        reader.skip(EOB1_SCRIPT_TIMER)
+        val stepsUntilScriptCall = reader.readU16LE()
+        reader.skip(EOB1_MONSTER_SHEETS * (1 + EOB1_NAME_LENGTH))
+        while (reader.readU8() != 0xFF) reader.readU8()
+        reader.skip(EOB1_STARTING_MONSTERS * EOB1_STARTING_MONSTER_SIZE)
+
+        val decorations = readDecorations(reader, EOB1_NAME_LENGTH)
+
+        Logger.w(TAG) { "EoB1 monsters and scripts are not read yet: $name" }
+
+        val subLevel = SubLevel(
+            level = levelNumber,
+            index = 0,
+            maz = mazRepository.loadMaz(mazName).getOrThrow(),
+            vmp = vmpRepository.loadVmp("$wallSet.VMP").getOrThrow(),
+            vcn = vcnRepository.loadVcn("$wallSet.VCN").getOrThrow(),
+            palette = palRepository.loadPal("$wallSet.PAL").getOrThrow(),
+            scriptTimers = emptyList(),
+            stepsUntilScriptCall = stepsUntilScriptCall,
+            monsters = emptyList(),
+            monsterGfx = emptyList(),
+            sound = "",
+            doors = eob1Doors(doorHeader, cpsRepository.loadCps(EOB1_DOOR_SHEET).getOrThrow()),
+            decorations = decorations,
+            doorGeometry = eob1DoorGeometry(levelNumber),
+        )
+
+        return Inf(name = name, subLevels = listOf(subLevel), script = emptyList(), messages = emptyList())
+    }
+
+    /**
+     * One door of a first-game header: its picture, then where its three sizes
+     * sit among the six shapes a level holds — always the first three for the
+     * first door and the last three for the second, which is why walls 3–12
+     * and 13–22 can name them by slot alone.
+     */
+    private fun readEob1Door(reader: ByteReader, slot: Int): DoorShapeSet? {
+        val picture = reader.readU8()
+        val shapes = reader.readU8()
+        if (picture == EOB1_NO_DOOR) return null
+        check(shapes == slot * EOB1_DOOR_SIZES) { "door $slot keeps its shapes from $shapes" }
+        return DoorShapeSet(picture)
+    }
+
+    /**
+     * The decoration block: a count, then entries that each either name the
+     * picture sheet and the decoration file that following assignments use
+     * (`0xEC`), or give one wall byte its tiles and decoration (`0xFB`).
+     */
+    private suspend fun readDecorations(reader: ByteReader, nameLength: Int): List<Decoration> {
+        val decorations = mutableListOf<Decoration>()
+
+        var dec: Dec? = null
+        var cps: Cps? = null
+
+        val decorationBlocks = reader.readU16LE()
+        Logger.d(TAG) { "Decorations block count $decorationBlocks" }
+        repeat(decorationBlocks) {
+            val cmd = reader.readU8()
+            if (cmd == 0xEC) {
+                val cpsName = reader.readString(nameLength).uppercase() + ".CPS"
+                val decName = reader.readString(nameLength).uppercase()
+                val loaded = decRepository.loadDec(decName).getOrThrow()
+                dec = loaded
+                cps = cpsRepository.loadCps(cpsName).getOrThrow()
+                Logger.d(TAG) { "Decoration: CPS: $cps" }
+                Logger.d(TAG) { "Decoration: DEC: $loaded" }
+                loaded.decorations.forEach { decoration ->
+                    Logger.d(TAG) { "Decoration $decoration" }
+                }
+            } else if (cmd == 0xFB) {
+                /**
+                 * struct WallMapping
+                 * {
+                 *    unsigned char wallMappingIndex; /* This is the index used by the .maz file. */
+                 *    unsigned char wallType; /* Index to what backdrop wall type that is being used. */
+                 *    unsigned char decorationID; /* Index to and optional overlay decoration image in
+                 *                                   the DecorationData.decorations array in the
+                 *                                   [[eob.dat|.dat]] files. */
+                 *    unsigned char unknownFlags1;
+                 *    unsigned char unknownFlags2;
+                 * };
+                 */
+                val decorationWallIndex = reader.readU8() // wallIndex
+                val wallType = reader.readU8() // vmpIndex
+                val decorationID = reader.readI8() // decIndex
+                val specialType = reader.readU8() // specialType
+                val flags = WallFlags(reader.readU8())
+
+                Logger.d(TAG) { "Assigning decorations: decorationWallIndex: $decorationWallIndex wallType: $wallType decorationID: $decorationID specialType: $specialType flags: $flags" }
+
+                if (decorationID != -1) {
+                    val matchingDecoration =
+                        dec!!.decorations.firstOrNull { it.index == decorationID }
+                    check(matchingDecoration != null) {
+                        "Decoration ID $decorationID not found in DEC"
+                    }
+                }
+
+                decorations.add(
+                    Decoration(
+                        decorationWallIndex = decorationWallIndex,
+                        wallType = wallType,
+                        decorationID = decorationID,
+                        specialType = specialType,
+                        flags = flags,
+                        cps = cps!!,
+                        dec = dec!!
+                    )
+                )
+            } else {
+                check(false) { "Unexpected cmd $cmd" }
+            }
+        }
+
+        return decorations
+    }
+
+    /** Block B (the script and messages) and Block C (the triggers). */
+    private fun finishBlocksBAndC(name: String, reader: ByteReader, subLevels: List<SubLevel>): Inf {
         val (offsetBlockC, groupTurns, monsterInstances) = readBlockBHeader(reader)
 
         val script = readScript(reader)
@@ -744,5 +846,19 @@ class InfRepositoryImpl(
         }
 
         return monsters
+    }
+
+    private companion object {
+        /** A file name in the second game's level files, NUL-padded. */
+        const val NAME_LENGTH = 13
+
+        const val EOB1_NAME_LENGTH = 12
+        const val EOB1_NO_DOOR = 0xFF
+        const val EOB1_DOOR_SIZES = 3
+        const val EOB1_DOOR_SHEET = "DOOR.CPS"
+        const val EOB1_SCRIPT_TIMER = 3
+        const val EOB1_MONSTER_SHEETS = 2
+        const val EOB1_STARTING_MONSTERS = 30
+        const val EOB1_STARTING_MONSTER_SIZE = 14
     }
 }

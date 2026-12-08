@@ -1,11 +1,16 @@
 package pl.pelotasplus.eyeofbeholder.features.main_debug
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,39 +18,24 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import pl.pelotasplus.eyeofbeholder.BuildInfo
 import pl.pelotasplus.eyeofbeholder.agent.AgentLink
 import pl.pelotasplus.eyeofbeholder.data.model.Debugging
-import pl.pelotasplus.eyeofbeholder.navigation.Route
-
-private data class DebugDestination(val label: String, val choice: DebugChoice)
-
-/**
- * What a line of the panel does. Two of them go to a screen of their own; the
- * list of floors is laid over the game instead, so that the party it is going
- * to move are still there when it does.
- */
-private sealed interface DebugChoice {
-    data class GoTo(val route: Route) : DebugChoice
-    data object PickALevel : DebugChoice
-}
-
-private val debugDestinations = listOf(
-    // The way back. This panel is the only navigation there is, so without a
-    // line for the dungeon the screen below it is a one-way door — the game
-    // carries on underneath, audibly, with no way to return to it.
-    DebugDestination("Dungeon", DebugChoice.GoTo(Route.ViewConeDebug())),
-    DebugDestination("Levels", DebugChoice.PickALevel),
-    DebugDestination("CPS Debug", DebugChoice.GoTo(Route.CpsDebug)),
-)
 
 /**
  * Always-on-top entry point to the resource debug screens.
@@ -57,8 +47,9 @@ private val debugDestinations = listOf(
 fun DebugMenu(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onDestinationClick: (Route) -> Unit,
     onPickALevel: () -> Unit,
+    onBrowseCps: () -> Unit,
+    onMainMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -72,20 +63,47 @@ fun DebugMenu(
         }
 
         if (expanded) {
-            DebugMenuPanel(
-                onDestinationClick = onDestinationClick,
-                onPickALevel = onPickALevel,
-                onDismiss = { onExpandedChange(false) },
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
+            val focusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                focusRequester.requestFocus()
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown) {
+                            onExpandedChange(false)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onExpandedChange(false) },
+                    ),
+            ) {
+                DebugMenuPanel(
+                    onPickALevel = onPickALevel,
+                    onBrowseCps = onBrowseCps,
+                    onMainMenu = onMainMenu,
+                    onDismiss = { onExpandedChange(false) },
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun DebugMenuPanel(
-    onDestinationClick: (Route) -> Unit,
     onPickALevel: () -> Unit,
+    onBrowseCps: () -> Unit,
+    onMainMenu: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     debugging: Debugging = koinInject(),
@@ -106,12 +124,18 @@ private fun DebugMenuPanel(
             .width(180.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            )
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
             Text("Close")
         }
+
 
         Button(
             onClick = { debugging.passWalls(!wallsArePassable) },
@@ -171,19 +195,36 @@ private fun DebugMenuPanel(
         }
 
 
-        debugDestinations.forEach { destination ->
-            Button(
-                onClick = {
-                    onDismiss()
-                    when (val choice = destination.choice) {
-                        is DebugChoice.GoTo -> onDestinationClick(choice.route)
-                        DebugChoice.PickALevel -> onPickALevel()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(destination.label)
-            }
+        Button(
+            onClick = {
+                onDismiss()
+                onPickALevel()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Levels")
+        }
+
+        Button(
+            onClick = {
+                onDismiss()
+                onBrowseCps()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("CPS Debug")
+        }
+
+        // kept apart from the switches, since a stray click here ends the game
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                onDismiss()
+                onMainMenu()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Main menu")
         }
 
         whereTheyStand?.let {

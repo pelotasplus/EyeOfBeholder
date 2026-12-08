@@ -86,6 +86,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -3780,6 +3781,7 @@ class ViewPortGoldenTest {
             ),
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
+            itemShapes = ItemShapes.EOB2,
         )
     }
 
@@ -4141,21 +4143,6 @@ class ViewPortGoldenTest {
                 maz.square(at).getWall(side)
             },
         )
-    }
-
-    private fun ViewPort.toImage(): BufferedImage {
-        val image = BufferedImage(ViewPort.COLS, ViewPort.ROWS, BufferedImage.TYPE_INT_ARGB)
-        getRows().forEachIndexed { y, row ->
-            row.forEachIndexed { x, rgb ->
-                val argb = if (rgb.transparent) {
-                    0
-                } else {
-                    (0xFF shl 24) or (rgb.red shl 16) or (rgb.green shl 8) or rgb.blue
-                }
-                image.setRGB(x, y, argb)
-            }
-        }
-        return image
     }
 
     companion object {

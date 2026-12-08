@@ -124,6 +124,15 @@ class Debugging {
 
     fun pickALevel(picking: Boolean) {
         _pickingALevel.value = picking
+        if (picking) _browsingCps.value = false
+    }
+
+    private val _browsingCps = MutableStateFlow(false)
+    val browsingCps: StateFlow<Boolean> = _browsingCps.asStateFlow()
+
+    fun browseCps(browsing: Boolean) {
+        _browsingCps.value = browsing
+        if (browsing) _pickingALevel.value = false
     }
 
     private val _jumpWanted = MutableStateFlow<Jump?>(null)
@@ -150,6 +159,13 @@ class Debugging {
 
     /** Taken, so that coming back to the screen does not take it again. */
     fun jumpTaken() {
+        _jumpWanted.value = null
+    }
+
+    /** Drops what was being done for the game being left, since this outlives it. */
+    fun leaveTheGame() {
+        _pickingALevel.value = false
+        _browsingCps.value = false
         _jumpWanted.value = null
     }
 

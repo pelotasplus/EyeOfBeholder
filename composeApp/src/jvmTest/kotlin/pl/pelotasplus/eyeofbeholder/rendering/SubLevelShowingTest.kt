@@ -11,6 +11,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.getWall
 import pl.pelotasplus.eyeofbeholder.data.model.wallsInSight
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.model.ItemShapes
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -156,6 +157,7 @@ class SubLevelShowingTest {
             ),
             cpsRepository = cpsRepository,
             dcrRepository = DcrRepositoryImpl(resources),
+            itemShapes = ItemShapes.EOB2,
         )
 
         check(repository.loadLevel("LEVEL3.INF").getOrThrow())

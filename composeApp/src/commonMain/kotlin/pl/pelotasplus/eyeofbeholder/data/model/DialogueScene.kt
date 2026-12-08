@@ -23,8 +23,9 @@ data class DialogueScene(
 
         /**
          * Somewhere words are written: a panel cleared to the interface's own
-         * colours, the corner the writing starts in, and the corner the button
-         * that reads it on sits in. All transcribed.
+         * colours, the corner the writing starts in, and the row the button
+         * that reads it on sits on; how far along is each game's own
+         * [WaitButton]. All transcribed.
          */
         sealed class Written(
             val panelLeft: Int,
@@ -34,7 +35,6 @@ data class DialogueScene(
             val textLeft: Int,
             val textTop: Int,
             val textWidth: Int,
-            val readOnLeft: Int,
             val readOnTop: Int,
         ) : ReadOff {
             /**
@@ -58,7 +58,6 @@ data class DialogueScene(
             textLeft = 8,
             textTop = 125,
             textWidth = 304,
-            readOnLeft = 221,
             readOnTop = 189,
         )
 
@@ -76,7 +75,6 @@ data class DialogueScene(
             textLeft = 8,
             textTop = 4,
             textWidth = 160,
-            readOnLeft = 76,
             readOnTop = 162,
         )
 
@@ -149,9 +147,10 @@ data class DialogueScene(
         val label: String,
         val left: Int,
         val top: Int,
+        val width: Int = WIDTH,
     ) {
         fun contains(x: Int, y: Int): Boolean =
-            x in left until left + WIDTH && y in top until top + HEIGHT
+            x in left until left + width && y in top until top + HEIGHT
 
         companion object {
             const val WIDTH = 95
@@ -293,6 +292,7 @@ data class DialogueScene(
             font: Font,
             waitsToBeRead: Boolean = false,
             readOff: ReadOff.Written = ReadOff.TheStripBelow,
+            waitButton: WaitButton = PlayFieldLayout.EOB2.waitButton,
         ): DialogueScene {
             val lines = font.wrap(text, readOff.textWidth)
             val buttonTop = (lines.size + 1) * font.height + readOff.textTop + 4
@@ -305,11 +305,16 @@ data class DialogueScene(
                 lines = lines,
                 buttons = buttonLabels.mapIndexed { index, label ->
                     val place = places.getOrElse(index) { places.last() }
-                    Button(
-                        label = label.uppercase(),
-                        left = if (waitsToBeRead) readOff.readOnLeft else place.left,
-                        top = if (waitsToBeRead) readOff.readOnTop else buttonTop + place.down,
-                    )
+                    if (waitsToBeRead) {
+                        Button(
+                            label = label.uppercase(),
+                            left = if (readOff == ReadOff.APageOverTheView) waitButton.overTheViewLeft else waitButton.belowLeft,
+                            top = readOff.readOnTop,
+                            width = waitButton.width,
+                        )
+                    } else {
+                        Button(label = label.uppercase(), left = place.left, top = buttonTop + place.down)
+                    }
                 },
                 readOff = readOff,
             )

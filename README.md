@@ -1,10 +1,12 @@
-# Eye of the Beholder II - Compose Multiplatform Remake
+# Eye of the Beholder I & II - Compose Multiplatform Remake
 
-This project aims to bring the classic first-person dungeon crawler to modern platforms while staying faithful to the original VGA DOS experience. Built entirely in Kotlin, it runs on Android, iOS, Desktop, and Web.
+This project aims to bring the classic first-person dungeon crawlers to modern platforms while staying faithful to the original VGA DOS experience. Built entirely in Kotlin, it runs on Android, iOS, Desktop, and Web.
+
+*Eye of the Beholder II* is playable end to end. *Eye of the Beholder* is on its way: its dungeon renders, and the rest follows. A start screen picks which one to play.
 
 It started in Flutter, as a way to learn it, and moved to Compose Multiplatform to go faster. Thanks to Claude Code there is now something to actually look at — and to play, in your browser:
 
-**[eob2.pelotasplus.dev →](https://eob2.pelotasplus.dev/)**
+**[eob.pelotasplus.dev →](https://eob.pelotasplus.dev/)**
 
 ## Features
 
@@ -26,7 +28,7 @@ It started in Flutter, as a way to learn it, and moved to Compose Multiplatform 
 
 | Platform | Status |
 |----------|--------|
-| **[Web (Wasm/JS)](https://eob2.pelotasplus.dev/)** | Deployed and played — the only one that gets tested |
+| **[Web (Wasm/JS)](https://eob.pelotasplus.dev/)** | Deployed and played — the only one that gets tested. `?game=eob1` or `?game=eob2` skips the start screen |
 | Desktop (JVM) | Built, not play-tested |
 | Android | Built, not play-tested |
 | iOS | Built, not play-tested |
@@ -34,6 +36,49 @@ It started in Flutter, as a way to learn it, and moved to Compose Multiplatform 
 Everything is one Kotlin Multiplatform codebase, so all four targets build — but
 the web build is the one actually played, and it is where any bug will have been
 found. The other three are expected to work rather than known to.
+
+## Getting the game data
+
+The games' own data files are not in this repository and never will be. To
+build and play it yourself you need your own copy of the DOS release of either
+game, or both (English, VGA):
+
+- **Eye of the Beholder** — the folder with `EOBDATA1.PAK` … `EOBDATA6.PAK`
+  in it; almost everything the game needs is packed inside those.
+- **Eye of the Beholder II: The Legend of Darkmoon** — the folder with
+  `LEVEL1.INF`, `ITEM.DAT` and the rest lying loose in it.
+
+Put them beside the checkout as `../EOB1` and `../EOB2`, then stage them,
+which copies and unpacks them into the place the app reads them from:
+
+```bash
+./gradlew :gameData:stage
+```
+
+A game whose folder is not there is skipped. Kept somewhere else, name the
+folders — `-` skips a game, and the third is where the staged files go:
+
+```bash
+./gradlew :gameData:stage --args="/games/EOB1 /games/EOB2"
+./gradlew :gameData:stage --args="- /games/EOB2"
+```
+
+That fills `composeApp/src/commonMain/composeResources/files/eob1/` and
+`…/files/eob2/`, each with a `manifest.txt` listing what is there. The whole
+`files/` folder is ignored by git, so nothing staged can be committed by
+mistake. Run it again whenever the game files change; it overwrites what it
+staged before.
+
+**Sound.** The second game's AdLib music and effects are scores for a sound
+chip, so they are rendered into samples once, ahead of time (a few minutes):
+
+```bash
+brew install adplay ffmpeg
+scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/eob2/audio
+```
+
+Without them the game plays silently and `SoundBanksTest` fails. The first
+game has no sound yet.
 
 ## Quick Start
 
@@ -48,10 +93,11 @@ found. The other three are expected to work rather than known to.
 ### Tests
 
 Most of the suite reads the game's own data files, which are not in this
-repository, so there are two ways to run it:
+repository (see [Getting the game data](#getting-the-game-data)), so there
+are two ways to run it:
 
 ```bash
-# Everything, for a checkout with the game files beside it
+# Everything, for a checkout with both games staged
 ./gradlew :composeApp:jvmTest
 
 # Only what needs no game data - what CI can run
@@ -115,9 +161,9 @@ And, of course, **Westwood Associates** and **SSI**, who made the game in 1991.
 
 ## Legal
 
-This is a fan project for educational purposes. The game's own data files are
-not in this repository — you need your own copy of Eye of the Beholder II to
-run it.
+This is a fan project for educational purposes. The games' own data files are
+not in this repository — you need your own copy of the games to run it; see
+[Getting the game data](#getting-the-game-data).
 
 Two things derived from the game are here, and both are here because the tests
 need them:

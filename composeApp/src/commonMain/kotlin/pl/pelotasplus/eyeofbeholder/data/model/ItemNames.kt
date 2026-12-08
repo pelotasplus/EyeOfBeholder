@@ -169,6 +169,23 @@ data class ItemDefinitions(
     val names: ItemNames,
 )
 
+/**
+ * The dungeon as a new first game finds it: ITEM.DAT entry for entry, every
+ * one that names a level and a square lying there. The rest are patterns
+ * that things are made from, on level zero where nothing is drawn, or empty
+ * slots; they stay, since a thing carried or made is known by its index. Only
+ * the low ten bits of a square name it; the bits above are set on some
+ * entries and mean nothing here.
+ */
+fun laidOut(definitions: List<Item>): List<Item> =
+    definitions.map { item ->
+        val square = (item.location.y * MAZE_WIDTH + item.location.x) and SQUARE_BITS
+        if (item.level > 0 && square > 0) item.copy(location = Location.ofBlock(square)) else item
+    }
+
+private const val MAZE_WIDTH = 32
+private const val SQUARE_BITS = 0x3FF
+
 /** The lines the game writes along the bottom when things are moved about. */
 object ItemMessages {
     fun taken(name: String) = "$name taken."

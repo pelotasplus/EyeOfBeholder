@@ -3,6 +3,7 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import pl.pelotasplus.eyeofbeholder.data.model.Alignment
 import pl.pelotasplus.eyeofbeholder.data.model.CharacterClass
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
 import pl.pelotasplus.eyeofbeholder.data.repository.FileSaveStore
 import pl.pelotasplus.eyeofbeholder.data.repository.SaveSlot
@@ -24,7 +25,8 @@ import kotlin.test.assertTrue
 class OlderSaveTest {
 
     private val store = FileSaveStore(createTempDirectory("eob-older-saves").toFile())
-    private val repository = SavedGameRepositoryImpl(store)
+    private val repository = SavedGameRepositoryImpl(store, GameTitle.EOB2)
+    private val slots = SaveSlot.numberedFor(GameTitle.EOB2)
 
     /**
      * A save as it was written before the champions' numbers were typed and
@@ -84,9 +86,9 @@ class OlderSaveTest {
 
     @Test
     fun `a save written before the types existed still loads`() = runBlocking {
-        store.write(SaveSlot.numbered.first(), asItUsedToBeWritten)
+        store.write(slots.first(), asItUsedToBeWritten)
 
-        val loaded = repository.load(SaveSlot.numbered.first()).getOrThrow()
+        val loaded = repository.load(slots.first()).getOrThrow()
         val pericles = loaded.champions.single()
 
         assertEquals("PERICLES", pericles.name)
@@ -99,9 +101,9 @@ class OlderSaveTest {
     /** Such a save is one the list offers, not one it quietly leaves out. */
     @Test
     fun `an older save is listed among the ones that can be loaded`() = runBlocking {
-        store.write(SaveSlot.numbered[0], asItUsedToBeWritten)
+        store.write(slots[0], asItUsedToBeWritten)
 
-        assertTrue(SaveSlot.numbered[0] in repository.saved().keys)
+        assertTrue(slots[0] in repository.saved().keys)
     }
 
     /**
@@ -111,9 +113,9 @@ class OlderSaveTest {
      */
     @Test
     fun `what an older save never wrote comes back as nothing`() = runBlocking {
-        store.write(SaveSlot.numbered.first(), asItUsedToBeWritten)
+        store.write(slots.first(), asItUsedToBeWritten)
 
-        val pericles = repository.load(SaveSlot.numbered.first()).getOrThrow().champions.single()
+        val pericles = repository.load(slots.first()).getOrThrow().champions.single()
 
         assertEquals(null, pericles.race)
         assertEquals(null, pericles.sex)
@@ -126,9 +128,9 @@ class OlderSaveTest {
      */
     @Test
     fun `a place written as a number comes back as the place it names`() = runBlocking {
-        store.write(SaveSlot.numbered.first(), asItUsedToBeWritten)
+        store.write(slots.first(), asItUsedToBeWritten)
 
-        val world = repository.load(SaveSlot.numbered.first()).getOrThrow().world
+        val world = repository.load(slots.first()).getOrThrow().world
 
         assertEquals(SquarePlace.IN_A_NICHE, world.items.single().place)
         assertEquals(SquarePlace.MIDDLE, world.monsters.single().place)
@@ -141,11 +143,11 @@ class OlderSaveTest {
      */
     @Test
     fun `an older save rewritten today says the same`() = runBlocking {
-        store.write(SaveSlot.numbered.first(), asItUsedToBeWritten)
-        val older = repository.load(SaveSlot.numbered.first()).getOrThrow()
+        store.write(slots.first(), asItUsedToBeWritten)
+        val older = repository.load(slots.first()).getOrThrow()
 
         repository.save(
-            slot = SaveSlot.numbered[1],
+            slot = slots[1],
             description = older.description,
             savedAt = older.savedAt,
             level = older.level,
@@ -158,7 +160,7 @@ class OlderSaveTest {
             messages = older.messages,
         ).getOrThrow()
 
-        val again = repository.load(SaveSlot.numbered[1]).getOrThrow()
+        val again = repository.load(slots[1]).getOrThrow()
 
         assertEquals(older.champions, again.champions)
         assertEquals(CharacterClass.PALADIN, again.champions.single().characterClass)

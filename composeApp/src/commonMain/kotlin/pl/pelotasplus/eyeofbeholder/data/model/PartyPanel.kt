@@ -164,9 +164,9 @@ private const val WIDE_GRID_HEIGHT = 8
  * can be thrown — which is where it is kept, along with the beams and the
  * other splash that is red.
  */
-fun Cps.greenSplat(): Cps.ItemIcon = cut(
+fun Cps.greenSplat(shapes: ItemShapes): Cps.ItemIcon = cut(
     x = SHAPES_X,
-    y = SPLAT_Y,
+    y = shapes.greenSplatY,
     w = SPLAT_WIDTH,
     h = SPLAT_HEIGHT,
 )
@@ -175,9 +175,9 @@ fun Cps.greenSplat(): Cps.ItemIcon = cut(
  * The bigger, redder one, which goes over a champion's face when they are hit
  * rather than in the slot a weapon reports from.
  */
-fun Cps.redSplat(): Cps.ItemIcon = cut(
+fun Cps.redSplat(shapes: ItemShapes): Cps.ItemIcon = cut(
     x = SHAPES_X,
-    y = RED_SPLAT_Y,
+    y = shapes.redSplatY,
     w = SPLAT_WIDTH,
     h = RED_SPLAT_HEIGHT,
 )
@@ -196,10 +196,8 @@ fun Cps.flame(beam: AFanOfFlame.Beam): Cps.ItemIcon = cut(
 const val THROWN_CPS = "THROWN.CPS"
 
 private const val SHAPES_X = 128
-private const val SPLAT_Y = 96
 private const val SPLAT_WIDTH = 40
 private const val SPLAT_HEIGHT = 16
-private const val RED_SPLAT_Y = 72
 private const val RED_SPLAT_HEIGHT = 24
 private const val FLAME_WIDTH = 32
 private const val OUTER_FLAME_WIDTH = 24

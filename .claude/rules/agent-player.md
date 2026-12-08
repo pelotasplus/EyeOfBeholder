@@ -15,6 +15,10 @@ to keep it working.
   Gradle task leaves the game's JVM running — kill
   `pl.pelotasplus.eyeofbeholder.MainKt` before relaunching, or the old build
   keeps answering.
+- `list_games` names which game each connection is playing, "Eye of the
+  Beholder" or "Eye of the Beholder II". Going to the Main menu (bottom of
+  the Debug menu) and picking the other game drops the connection and calls
+  again under the new name.
 - Tools: `list_games`, `observe`, `frame`, `act`, `wait`, `release`, and the
   batches below.
 - **The game stands still between your calls.** It runs only during `wait`.

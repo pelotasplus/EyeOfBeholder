@@ -51,6 +51,7 @@ data class SubLevel(
     val sound: String,
     val doors: List<Door>,
     val decorations: List<Decoration>,
+    val doorGeometry: DoorGeometry = DoorGeometry.EOB2,
 ) {
     /** The wall bytes a blow takes down here — the webs, where there are any. */
     val wallsThatGiveWay: Set<WallByte>
