@@ -33,6 +33,9 @@ class CpsDebugViewModel(
         when (event) {
             Event.Initialize -> onInitialize()
             is Event.OnCpsSelected -> onCpsSelected(event.name)
+            Event.ClearSelection -> _state.update {
+                it.copy(loadedCps = null, loadedPalette = null, error = null)
+            }
         }
     }
 
@@ -97,6 +100,7 @@ class CpsDebugViewModel(
     sealed class Event {
         data object Initialize : Event()
         data class OnCpsSelected(val name: String) : Event()
+        data object ClearSelection : Event()
     }
 
     data class State(

@@ -1,8 +1,11 @@
 package pl.pelotasplus.eyeofbeholder.features.cps_debug
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,13 +20,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,6 +44,7 @@ private val FILE_LIST_WIDTH = 160.dp
 
 @Composable
 fun CpsDebugScreen(
+    onDismiss: () -> Unit,
     viewModel: CpsDebugViewModel = koinViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -44,7 +55,11 @@ fun CpsDebugScreen(
         state = state,
         onCpsSelected = {
             viewModel.onEvent(CpsDebugViewModel.Event.OnCpsSelected(it))
-        }
+        },
+        onDismiss = {
+            viewModel.onEvent(CpsDebugViewModel.Event.ClearSelection)
+            onDismiss()
+        },
     )
 }
 
@@ -53,35 +68,60 @@ private fun CpsDebugContent(
     state: CpsDebugViewModel.State,
     modifier: Modifier = Modifier,
     onCpsSelected: (String) -> Unit = {},
+    onDismiss: () -> Unit = {},
 ) {
-    if (state.isLoading) {
-        CircularProgressIndicator()
-    } else {
-        Row(modifier = modifier.fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier
-                    .width(FILE_LIST_WIDTH)
-                    .fillMaxHeight()
-                    .padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(state.cpsNames) { palName ->
-                    Button(
-                        onClick = { onCpsSelected(palName) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = palName)
-                    }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) {
+                    onDismiss()
+                    true
+                } else {
+                    false
                 }
             }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+    ) {
+        if (state.isLoading) {
+            CircularProgressIndicator(modifier = Modifier.padding(16.dp))
+        } else {
+            Row(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .width(FILE_LIST_WIDTH)
+                        .fillMaxHeight()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.cpsNames) { palName ->
+                        Button(
+                            onClick = { onCpsSelected(palName) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = palName)
+                        }
+                    }
+                }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(Color.Cyan),
-                contentAlignment = Alignment.Center,
-            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
                 if (state.error != null) {
                     Text(
                         text = state.error,
@@ -124,6 +164,7 @@ private fun CpsDebugContent(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

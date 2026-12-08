@@ -35,12 +35,13 @@ fun App() = CompositionLocalProvider(LocalPlayFieldFocus provides remember { Pla
         val debugging: Debugging = koinInject()
         val debugMenuExpanded by debugging.menuIsOpen.collectAsState()
         val pickingALevel by debugging.pickingALevel.collectAsState()
+        val browsingCps by debugging.browsingCps.collectAsState()
         val playFieldFocus = LocalPlayFieldFocus.current
 
         // the menu's buttons take the focus and closing them does not give it
         // back, so the screen underneath would stay deaf to the keyboard
-        LaunchedEffect(debugMenuExpanded) {
-            if (!debugMenuExpanded) playFieldFocus.takeBack()
+        LaunchedEffect(debugMenuExpanded, pickingALevel, browsingCps) {
+            if (!debugMenuExpanded && !pickingALevel && !browsingCps) playFieldFocus.takeBack()
         }
 
         // Whether anybody is looking, told to the one place the clocks can
@@ -67,30 +68,7 @@ fun App() = CompositionLocalProvider(LocalPlayFieldFocus provides remember { Pla
                         startDirection = route.startFacing,
                     )
                 }
-                composable<Route.CpsDebug> {
-                    CpsDebugScreen()
-                }
             }
-
-            DebugMenu(
-                expanded = debugMenuExpanded,
-                onExpandedChange = { debugging.openMenu(it) },
-                onDestinationClick = { route ->
-                    // The dungeon is not navigated to but returned to. It is
-                    // still on the stack and still running underneath, and
-                    // arriving at a fresh one would load the level again and
-                    // put the party back at its entrance.
-                    if (route is Route.ViewConeDebug) {
-                        navController.popBackStack<Route.ViewConeDebug>(inclusive = false)
-                    } else {
-                        navController.navigate(route) {
-                            popUpTo<Route.ViewConeDebug>()
-                            launchSingleTop = true
-                        }
-                    }
-                },
-                onPickALevel = { debugging.pickALevel(true) },
-            )
 
             if (pickingALevel) {
                 LevelsDebugScreen(
@@ -98,8 +76,22 @@ fun App() = CompositionLocalProvider(LocalPlayFieldFocus provides remember { Pla
                         debugging.pickALevel(false)
                         debugging.jumpTo(level, entryPoint)
                     },
+                    onDismiss = { debugging.pickALevel(false) },
                 )
             }
+
+            if (browsingCps) {
+                CpsDebugScreen(
+                    onDismiss = { debugging.browseCps(false) },
+                )
+            }
+
+            DebugMenu(
+                expanded = debugMenuExpanded,
+                onExpandedChange = { debugging.openMenu(it) },
+                onPickALevel = { debugging.pickALevel(true) },
+                onBrowseCps = { debugging.browseCps(true) },
+            )
         }
     }
 }

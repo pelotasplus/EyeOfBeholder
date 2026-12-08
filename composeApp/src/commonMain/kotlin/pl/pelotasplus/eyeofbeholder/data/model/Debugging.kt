@@ -124,6 +124,15 @@ class Debugging {
 
     fun pickALevel(picking: Boolean) {
         _pickingALevel.value = picking
+        if (picking) _browsingCps.value = false
+    }
+
+    private val _browsingCps = MutableStateFlow(false)
+    val browsingCps: StateFlow<Boolean> = _browsingCps.asStateFlow()
+
+    fun browseCps(browsing: Boolean) {
+        _browsingCps.value = browsing
+        if (browsing) _pickingALevel.value = false
     }
 
     private val _jumpWanted = MutableStateFlow<Jump?>(null)
