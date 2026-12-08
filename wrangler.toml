@@ -1,13 +1,18 @@
 # Cloudflare config for the web (wasmJs) build.
 #
-# eob2.pelotasplus.dev is a Worker with static assets (Workers Assets), same
-# setup as the Dreszcz project. Deploy with:
-#   wrangler deploy
+# eob.pelotasplus.dev is the Worker `eob`, with static assets (Workers
+# Assets), and serves both games. Deploy with:
+#   npx wrangler deploy
 #
-# `name` MUST match the existing Worker, or a new one is created. Check with:
-#   npx wrangler deployments list --name eob2
-name = "eob2"
+# eob2.pelotasplus.dev is the older Worker `eob2`, left serving the build it
+# has so the saves kept in its browser storage stay where they are. Nothing
+# deploys to it any more.
+#
+# `name` MUST match the Worker, or a new one is created. Check with:
+#   npx wrangler deployments list --name eob
+name = "eob"
 compatibility_date = "2024-11-01"
+routes = [{ pattern = "eob.pelotasplus.dev", custom_domain = true }]
 
 # Wrangler runs this before deploy and dev, so the assets directory below is
 # always freshly built. A concurrent wasmJsBrowserDevelopmentRun --continuous

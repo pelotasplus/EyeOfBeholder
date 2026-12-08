@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -61,7 +63,12 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         fun setUp(setup: QaSetup): String?
     }
 
+    // set on the main thread, read by the connection
+    @Volatile
     private var game: Game? = null
+
+    @Volatile
+    private var title: GameTitle = GameTitle.EOB2
     private var calling: Job? = null
 
     /** Lives as long as the game does, which is longer than whatever switched the link on. */
@@ -91,16 +98,28 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         this.game = game
     }
 
+    /** Lets go of the play field, and of its clock: the next one starts in real time. */
+    fun detach() {
+        game = null
+        time.handBack()
+    }
+
     /** Starts calling the server, or stops and lets the game go. */
     fun allow(allowed: Boolean) {
         _allowed.value = allowed
-        calling?.cancel()
-        calling = null
+        val before = calling
+        before?.cancel()
         if (!allowed) {
+            // kept, so that switching straight back on still waits for it to go
             dropped()
             return
         }
-        calling = scope.launch { keepCalling() }
+        // The call being dropped says so as it goes; that must land before
+        // the new one connects, or it would mark the new one gone.
+        calling = scope.launch {
+            before?.join()
+            keepCalling()
+        }
     }
 
     private suspend fun keepCalling() {
@@ -136,13 +155,26 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         time.handBack()
     }
 
-    private fun hello(): String = buildJsonObject {
-        put("hello", buildJsonObject { put("game", GAME_NAME) })
+    /**
+     * The server learns the game's name only from the hello, so a switch
+     * while connected calls again rather than leave it naming the other one.
+     */
+    fun playing(game: GameTitle) {
+        if (title == game) return
+        title = game
+        // The play field left behind answers nothing; the new one attaches
+        // once it is built.
+        detach()
+        if (_allowed.value) allow(true)
+    }
+
+    internal fun hello(): String = buildJsonObject {
+        put("hello", buildJsonObject { put("game", title.title) })
     }.toString()
 
     /** A request — `{"id", "method", "params"}` — and its answer, `{"id", "result"}` or `{"id", "error"}`. */
     @OptIn(ExperimentalEncodingApi::class)
-    private suspend fun answer(request: String): String {
+    internal suspend fun answer(request: String): String {
         val asked = runCatching { json.parseToJsonElement(request).jsonObject }.getOrNull()
             ?: return reply(JsonNull, error = "not a request")
         val id = asked["id"] ?: JsonNull
@@ -221,7 +253,6 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         private const val HOST = "127.0.0.1"
         private const val PATH = "/game"
 
-        private const val GAME_NAME = "Eye of the Beholder II"
         private const val NOT_IN_QA =
             "QA mode is off: the agent knows only what the party know. Whoever is at the game can switch it on in the Debug menu."
         private const val TRY_AGAIN = 2_000L

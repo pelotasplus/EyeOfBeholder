@@ -1,5 +1,6 @@
 package pl.pelotasplus.eyeofbeholder.data.repository
 
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import kotlin.jvm.JvmInline
 
 /**
@@ -37,9 +38,16 @@ value class SaveSlot private constructor(val name: String) {
         /** As many as the Load Game list shows. */
         const val COUNT = 6
 
-        /** The player's own slots, in the order the list shows them. */
-        val numbered: List<SaveSlot> = (1..COUNT).map { SaveSlot("slot$it") }
+        /**
+         * One game's slots, in the order the list shows them. The second
+         * game's names have no prefix because saves were written under them
+         * before there was a first game.
+         */
+        fun numberedFor(game: GameTitle): List<SaveSlot> {
+            val prefix = if (game == GameTitle.EOB2) "" else "${game.folder}-"
+            return (1..COUNT).map { SaveSlot("${prefix}slot$it") }
+        }
 
-        val all: List<SaveSlot> = numbered
+        val all: List<SaveSlot> = GameTitle.entries.flatMap(::numberedFor)
     }
 }

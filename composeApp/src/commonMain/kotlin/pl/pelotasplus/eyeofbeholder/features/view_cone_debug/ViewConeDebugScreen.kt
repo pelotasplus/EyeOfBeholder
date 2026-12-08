@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -152,6 +153,15 @@ private fun ViewConeDebugContent(
     onTyping: (Typing) -> Unit = {},
     showingMap: Boolean = true,
 ) {
+    // Before the keyboard is handed out: a requester never attached to a node
+    // throws when the menu gives the focus back to it.
+    state.cannotOpen?.let { reason ->
+        Box(modifier = modifier.fillMaxSize().background(Color.Black).padding(16.dp)) {
+            Text(reason, color = Color.White)
+        }
+        return
+    }
+
     val keyboard = remember { FocusRequester() }
     val playFieldFocus = LocalPlayFieldFocus.current
 

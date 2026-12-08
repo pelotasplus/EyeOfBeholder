@@ -162,6 +162,13 @@ class Debugging {
         _jumpWanted.value = null
     }
 
+    /** Drops what was being done for the game being left, since this outlives it. */
+    fun leaveTheGame() {
+        _pickingALevel.value = false
+        _browsingCps.value = false
+        _jumpWanted.value = null
+    }
+
     /** Where the Levels screen asked for the party to be put. */
     data class Jump(
         val level: String,

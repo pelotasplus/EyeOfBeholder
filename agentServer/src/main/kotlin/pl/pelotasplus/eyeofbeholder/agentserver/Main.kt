@@ -171,7 +171,8 @@ class Tools(private val games: Games) {
         private val prettyJson = kotlinx.serialization.json.Json { prettyPrint = true }
 
         const val INSTRUCTIONS =
-            "Plays Eye of the Beholder II, the recreation, through a game that has connected to this server. " +
+            "Plays Eye of the Beholder or Eye of the Beholder II, the recreation, through a game that has connected to this server; " +
+                "list_games says which of the two each one is. " +
                 "The game stands still between your actions while you act; it runs only when you call wait. " +
                 "Look with observe (what the party can see and know, in words) and frame (the screen as a 320x200 picture). " +
                 "Act with act. Many actions take a moment in the game: after a step, wait about 250 ms before the next one; " +

@@ -1,9 +1,25 @@
 package pl.pelotasplus.eyeofbeholder.rendering
 
+import pl.pelotasplus.eyeofbeholder.data.model.ViewPort
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.fail
+
+internal fun ViewPort.toImage(): BufferedImage {
+    val image = BufferedImage(ViewPort.COLS, ViewPort.ROWS, BufferedImage.TYPE_INT_ARGB)
+    getRows().forEachIndexed { y, row ->
+        row.forEachIndexed { x, rgb ->
+            val argb = if (rgb.transparent) {
+                0
+            } else {
+                (0xFF shl 24) or (rgb.red shl 16) or (rgb.green shl 8) or rgb.blue
+            }
+            image.setRGB(x, y, argb)
+        }
+    }
+    return image
+}
 
 /**
  * Comparing a rendered frame against the one frozen beside it.

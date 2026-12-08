@@ -8,7 +8,7 @@ import pl.pelotasplus.eyeofbeholder.features.levels_debug.di.sharedFeaturesLevel
 import pl.pelotasplus.eyeofbeholder.features.view_cone_debug.di.sharedFeaturesViewConeDebugModule
 
 fun initKoin(config: KoinAppDeclaration? = null) {
-    startKoin {
+    val app = startKoin {
         config?.invoke(this)
         modules(
             platformModule(),
@@ -18,4 +18,5 @@ fun initKoin(config: KoinAppDeclaration? = null) {
             sharedFeaturesViewConeDebugModule,
         )
     }
+    gameAskedForAtLaunch()?.let { app.koin.get<GameChoice>().choose(it) }
 }

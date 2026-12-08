@@ -10,6 +10,10 @@ to keep it working.
   started before it was built has no `eob` tools; build, then start a new one.
 - The user switches **Agent** on in the game's Debug menu. Until then
   `list_games` says no game is connected — ask them to, don't guess.
+- `list_games` names which game each connection is playing, "Eye of the
+  Beholder" or "Eye of the Beholder II". Going to the Main menu (bottom of
+  the Debug menu) and picking the other game drops the connection and calls
+  again under the new name.
 - Tools: `list_games`, `observe`, `frame`, `act`, `wait`, `release`.
 - **The game stands still between your calls.** It runs only during `wait`.
   After a step or turn, `wait` about 250 ms before the next; after anything

@@ -3,11 +3,11 @@
 
 The `.ADL` files are scores for a Yamaha OPL2 chip rather than samples, so
 every track is rendered ahead of time and the game plays the results. This
-produced what is in `composeApp/src/commonMain/composeResources/files/audio`
+produced what is in `composeApp/src/commonMain/composeResources/files/eob2/audio`
 and is here so that nobody has to guess where those came from.
 
     brew install adplay ffmpeg
-    scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/audio
+    scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/eob2/audio
 
 Each track is rendered at the chip's own rate and brought down to the shipping
 rate by ffmpeg, because who does the downsampling is audible — see [OPL_RATE].

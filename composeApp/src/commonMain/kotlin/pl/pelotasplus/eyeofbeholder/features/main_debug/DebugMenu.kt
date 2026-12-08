@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +49,7 @@ fun DebugMenu(
     onExpandedChange: (Boolean) -> Unit,
     onPickALevel: () -> Unit,
     onBrowseCps: () -> Unit,
+    onMainMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -87,6 +90,7 @@ fun DebugMenu(
                 DebugMenuPanel(
                     onPickALevel = onPickALevel,
                     onBrowseCps = onBrowseCps,
+                    onMainMenu = onMainMenu,
                     onDismiss = { onExpandedChange(false) },
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
@@ -99,6 +103,7 @@ fun DebugMenu(
 private fun DebugMenuPanel(
     onPickALevel: () -> Unit,
     onBrowseCps: () -> Unit,
+    onMainMenu: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     debugging: Debugging = koinInject(),
@@ -130,6 +135,7 @@ private fun DebugMenuPanel(
         Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
             Text("Close")
         }
+
 
         Button(
             onClick = { debugging.passWalls(!wallsArePassable) },
@@ -207,6 +213,18 @@ private fun DebugMenuPanel(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("CPS Debug")
+        }
+
+        // kept apart from the switches, since a stray click here ends the game
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                onDismiss()
+                onMainMenu()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Main menu")
         }
 
         whereTheyStand?.let {

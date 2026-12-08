@@ -83,6 +83,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.ViewPlace
 import pl.pelotasplus.eyeofbeholder.data.model.ForcingADoor
 import pl.pelotasplus.eyeofbeholder.data.model.Font
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
@@ -191,7 +192,6 @@ import pl.pelotasplus.eyeofbeholder.data.repository.AudioSink
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepository
 import pl.pelotasplus.eyeofbeholder.data.repository.PlayingSound
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemTypesRepository
-import pl.pelotasplus.eyeofbeholder.data.repository.SaveSlot
 import pl.pelotasplus.eyeofbeholder.data.repository.SavedGameRepository
 import pl.pelotasplus.eyeofbeholder.data.repository.SoundRepository
 import pl.pelotasplus.eyeofbeholder.data.model.sequence.FinaleFrames
@@ -226,10 +226,17 @@ class ViewConeDebugViewModel(
     private val watched: TheGameIsWatched,
     private val agentTime: AgentTime,
     agentLink: AgentLink,
+    private val game: GameTitle = GameTitle.EOB2,
 ) : ViewModel(), AgentLink.Game {
 
     init {
         agentLink.attach(this)
+    }
+
+    // The speaker outlives the game; whatever this one set going would play
+    // on over the next.
+    override fun onCleared() {
+        audioSink.stopAll()
     }
 
     /**
@@ -425,7 +432,9 @@ class ViewConeDebugViewModel(
     /** What a script asked, waiting on the click that answers it. */
     private val awaiting = PendingQuestion()
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(
+        State(game = GameState(party = PartyState(position = game.startingAt, facing = game.startingFacing))),
+    )
     val state = _state.asStateFlow()
 
     /**
@@ -800,9 +809,9 @@ class ViewConeDebugViewModel(
 
             is Event.JumpTo -> onVmpSelected(
                 name = event.level,
-                playerX = event.x ?: DEFAULT_PLAYER_X,
-                playerY = event.y ?: DEFAULT_PLAYER_Y,
-                direction = event.facing ?: DEFAULT_DIRECTION,
+                playerX = event.x ?: game.startingAt.x,
+                playerY = event.y ?: game.startingAt.y,
+                direction = event.facing ?: game.startingFacing,
                 jumped = true,
             )
             is Event.ClickedTheView -> onClickedTheView(event.x, event.y)
@@ -884,10 +893,10 @@ class ViewConeDebugViewModel(
             resumeNothing()
 
             onVmpSelected(
-                name = level ?: DEFAULT_LEVEL,
-                playerX = startX ?: DEFAULT_PLAYER_X,
-                playerY = startY ?: DEFAULT_PLAYER_Y,
-                direction = startDirection ?: DEFAULT_DIRECTION,
+                name = level ?: game.startingLevel,
+                playerX = startX ?: game.startingAt.x,
+                playerY = startY ?: game.startingAt.y,
+                direction = startDirection ?: game.startingFacing,
             )
 
             // Started once and never stopped. A party are hungry from here on
@@ -1025,6 +1034,7 @@ class ViewConeDebugViewModel(
 
                         it.copy(
                             inf = inf,
+                            cannotOpen = null,
                             subLevel = showing,
                             game = (leftBehind ?: it.game)
                                 .let { world ->
@@ -1061,8 +1071,9 @@ class ViewConeDebugViewModel(
                     renderViewPort()
                     if (walkingIn) runTriggers()
                 }
-                .onFailure {
-                    Logger.e(it) { "Error while loading vmp: $name" }
+                .onFailure { failure ->
+                    Logger.e(failure) { "Error while loading vmp: $name" }
+                    _state.update { it.copy(cannotOpen = "$name cannot be opened: ${failure.message}") }
                 }
         }
     }
@@ -1565,8 +1576,8 @@ class ViewConeDebugViewModel(
             it.copy(
                 game = GameState(
                     party = PartyState(
-                        position = Location(DEFAULT_PLAYER_X, DEFAULT_PLAYER_Y),
-                        facing = DEFAULT_DIRECTION,
+                        position = game.startingAt,
+                        facing = game.startingFacing,
                     ),
                 ),
                 messages = emptyList(),
@@ -1577,10 +1588,10 @@ class ViewConeDebugViewModel(
 
         resumeNothing()
         onVmpSelected(
-            name = DEFAULT_LEVEL,
-            playerX = DEFAULT_PLAYER_X,
-            playerY = DEFAULT_PLAYER_Y,
-            direction = DEFAULT_DIRECTION,
+            name = game.startingLevel,
+            playerX = game.startingAt.x,
+            playerY = game.startingAt.y,
+            direction = game.startingFacing,
         )
     }
 
@@ -2110,7 +2121,7 @@ class ViewConeDebugViewModel(
         val saved = savedGames.saved()
         showMenu(
             CampMenu.slots(saving) { slot ->
-                saved[SaveSlot.numbered[slot]]?.description
+                saved[savedGames.slots[slot]]?.description
             }
         )
     }
@@ -2132,7 +2143,7 @@ class ViewConeDebugViewModel(
      * then a sensible name rather than a refusal.
      */
     private suspend fun startNaming(slot: Int) {
-        val existing = savedGames.saved()[SaveSlot.numbered[slot]]?.description
+        val existing = savedGames.saved()[savedGames.slots[slot]]?.description
 
         _state.update {
             it.copy(
@@ -2167,7 +2178,7 @@ class ViewConeDebugViewModel(
         val inf = _state.value.inf ?: return
 
         savedGames.save(
-            slot = SaveSlot.numbered[slot],
+            slot = savedGames.slots[slot],
             description = description,
             savedAt = rightNow(),
             level = levelNumber(inf.name),
@@ -2182,7 +2193,7 @@ class ViewConeDebugViewModel(
     }
 
     private suspend fun loadFrom(slot: Int) {
-        val saved = savedGames.load(SaveSlot.numbered[slot])
+        val saved = savedGames.load(savedGames.slots[slot])
             .onFailure { Logger.e(it) { "Could not load slot $slot" } }
             .getOrNull() ?: return
 
@@ -5978,10 +5989,13 @@ class ViewConeDebugViewModel(
          */
         val game: GameState = GameState(
             party = PartyState(
-                position = Location(DEFAULT_PLAYER_X, DEFAULT_PLAYER_Y),
-                facing = DEFAULT_DIRECTION,
+                position = GameTitle.EOB2.startingAt,
+                facing = GameTitle.EOB2.startingFacing,
             )
         ),
+
+        /** Why the level asked for could not be opened, in place of the dungeon. */
+        val cannotOpen: String? = null,
     )
 
     companion object {
@@ -6107,11 +6121,5 @@ class ViewConeDebugViewModel(
 
         /** Carried items are drawn from a sheet of their own, not the floor's. */
         private const val CARRIED_ITEM_ICONS_CPS = "ITEMICN.CPS"
-
-        /** Where a new party begin. */
-        private const val DEFAULT_LEVEL = "LEVEL4.INF"
-        private const val DEFAULT_PLAYER_X = 11
-        private const val DEFAULT_PLAYER_Y = 5
-        private val DEFAULT_DIRECTION = Direction.SOUTH
     }
 }

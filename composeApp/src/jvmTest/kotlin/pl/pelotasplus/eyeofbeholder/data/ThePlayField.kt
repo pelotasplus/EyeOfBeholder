@@ -1,11 +1,13 @@
 package pl.pelotasplus.eyeofbeholder.data
 
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import pl.pelotasplus.eyeofbeholder.agent.AgentLink
 import pl.pelotasplus.eyeofbeholder.agent.AgentTime
 import pl.pelotasplus.eyeofbeholder.data.model.Debugging
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.TheGameIsWatched
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Location
@@ -45,7 +47,7 @@ import pl.pelotasplus.eyeofbeholder.features.view_cone_debug.ViewConeDebugViewMo
  * model, and the wiring between the two has its own faults: an event can be
  * raised and its script never run, and nothing below this can see that.
  */
-class ThePlayField {
+class ThePlayField(audioSink: AudioSink = NothingHeard()) {
 
     /** Every save the field wrote, which is nobody's but this test's. */
     class SavesInMemory : SaveStore {
@@ -93,11 +95,11 @@ class ThePlayField {
         palRepository = pal,
         creditsRepository = CreditsRepositoryImpl(resources),
         originalSaveRepository = OriginalSaveRepositoryImpl(resources),
-        savedGames = SavedGameRepositoryImpl(saves),
+        savedGames = SavedGameRepositoryImpl(saves, GameTitle.EOB2),
         itemTypesRepository = ItemTypesRepositoryImpl(resources),
         itemsRepository = ItemsRepositoryImpl(resources),
         soundRepository = SoundRepositoryImpl(resources),
-        audioSink = NothingHeard(),
+        audioSink = audioSink,
         debugging = Debugging(),
         // Nothing on a bench is ever hidden, so the clocks run throughout.
         watched = TheGameIsWatched(),
@@ -136,6 +138,13 @@ class ThePlayField {
             throw AssertionError("waited for $what and it never came", e)
         }
     }
+
+    /**
+     * Clears the view model as leaving the game does. Its clocks otherwise run
+     * to the end of the suite, holding the level they opened, and the suite
+     * shares one heap.
+     */
+    fun leave() = ViewModelStore().apply { put("game", viewModel) }.clear()
 
     private companion object {
         const val A_WHILE = 20_000L

@@ -3636,21 +3636,6 @@ class ViewPortGoldenTest {
         )
     }
 
-    private fun ViewPort.toImage(): BufferedImage {
-        val image = BufferedImage(ViewPort.COLS, ViewPort.ROWS, BufferedImage.TYPE_INT_ARGB)
-        getRows().forEachIndexed { y, row ->
-            row.forEachIndexed { x, rgb ->
-                val argb = if (rgb.transparent) {
-                    0
-                } else {
-                    (0xFF shl 24) or (rgb.red shl 16) or (rgb.green shl 8) or rgb.blue
-                }
-                image.setRGB(x, y, argb)
-            }
-        }
-        return image
-    }
-
     companion object {
         /** Render the last frame a script drew rather than its first. */
         private const val LAST_FRAME = -1

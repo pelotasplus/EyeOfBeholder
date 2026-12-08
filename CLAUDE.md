@@ -5,8 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Eye of Beholder is a Kotlin Multiplatform project (Android, iOS, Web, Desktop) built with Compose Multiplatform.
-It's a game asset viewer/debugger for parsing and rendering classic Eye of the Beholder game files including level data (INF), mazes (MAZ), tiles (VCN), viewport mappings (VMP), palettes (PAL), graphics (CPS), decorations (DEC), items (ITEM.DAT), and more.
-Eventually it will be a full Eye of Beholder recreation.
+It recreates both classic Eye of the Beholder games from their own data files: level data (INF), mazes (MAZ), tiles (VCN), viewport mappings (VMP), palettes (PAL), graphics (CPS), decorations (DEC), items (ITEM.DAT), and more.
+EoB2 is playable end to end; EoB1 is being brought to the same bar. `GameTitle` names the game, a start screen chooses it, and `GameChoice` loads that game's repositories.
+The game data is not in the repository — see the README's "Getting the game data".
+Deployed to eob.pelotasplus.dev (Worker `eob`); eob2.pelotasplus.dev is no longer deployed to.
 
 ## Project Rules
 
