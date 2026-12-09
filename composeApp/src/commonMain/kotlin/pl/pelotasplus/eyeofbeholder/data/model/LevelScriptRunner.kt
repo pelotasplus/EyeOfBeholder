@@ -196,6 +196,8 @@ data class ScriptQuestion(
      * of answers under the text.
      */
     val waitsToBeRead: Boolean = false,
+    /** Who stands in the view while this is put, where the game says rather than a level. */
+    val figures: List<MetFigure> = emptyList(),
 ) {
     /**
      * Whether there is anything to click on, [labels] being what the buttons
@@ -911,15 +913,19 @@ class LevelScriptRunner(
                     stage.takesTheParty()
 
                     when (token) {
-                        // The numbers name the second game's people, so a
-                        // first-game meeting must never look them up.
+                        // The numbers name each game's own people, so a
+                        // first-game meeting must never look up a second-game one.
                         is Encounter.NpcSequence -> {
-                            val meeting = if (game == GameTitle.EOB1) null else NpcMeeting.called(token.npc)
+                            val after = if (game == GameTitle.EOB1) {
+                                Eob1Meetings.held(token.npc, state, stage)
+                            } else {
+                                NpcMeeting.called(token.npc)?.let { met(it, state, stage) }
+                            }
 
-                            if (meeting == null) {
+                            if (after == null) {
                                 notYet(token, "this meeting", "it counts as seen anyway")
                             } else {
-                                state = met(meeting, state, stage)
+                                state = after
                             }
                         }
 

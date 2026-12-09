@@ -30,6 +30,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SheetChoice
 import pl.pelotasplus.eyeofbeholder.data.model.SlotTakes
 import pl.pelotasplus.eyeofbeholder.data.model.championBoxes
 import pl.pelotasplus.eyeofbeholder.data.model.MenuChoice
+import pl.pelotasplus.eyeofbeholder.data.model.MetFigure
 import pl.pelotasplus.eyeofbeholder.data.model.Naming
 import pl.pelotasplus.eyeofbeholder.data.model.Typing
 import pl.pelotasplus.eyeofbeholder.data.model.canTypeIntoTheGame
@@ -6099,6 +6100,7 @@ class ViewConeDebugViewModel(
                         },
                         waitsToBeRead = unread.isNotEmpty() || question.waitsToBeRead,
                         met = question.met,
+                        figures = question.figures,
                     ),
                     unread = unread,
                     buttons = labels,
@@ -6145,11 +6147,14 @@ class ViewConeDebugViewModel(
         waitsToBeRead: Boolean,
         readOff: DialogueScene.ReadOff.Written = DialogueScene.ReadOff.TheStripBelow,
         met: NpcId? = null,
+        figures: List<MetFigure> = emptyList(),
     ): DialogueScene {
         val font = font ?: return DialogueScene(null, null, emptyList(), emptyList())
 
         val instruction = scene.filterIsInstance<Dialog.DisplayPicture>().lastOrNull()
-        val portrait = if (met != null) {
+        val portrait = if (figures.isNotEmpty()) {
+            figures.first().let { figure -> pictureCalled(figure.sheet)?.let(figure::drawnFrom) }
+        } else if (met != null) {
             whoeverIsMet(met)
         } else if (instruction == null) {
             // a reply draws no one: whoever is speaking stays up while they talk

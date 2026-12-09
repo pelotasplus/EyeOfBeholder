@@ -342,7 +342,7 @@ class Eob1ScriptRulesTest {
         }
     }
 
-    /** The numbers name the second game's people; the first game's are not written yet. */
+    /** The numbers name the second game's people; this first-game meeting is not written yet. */
     @Test
     fun `a first-game meeting is not a second-game one`() = runBlocking {
         val run = ran(Encounter.NpcSequence(NpcId(1)))
