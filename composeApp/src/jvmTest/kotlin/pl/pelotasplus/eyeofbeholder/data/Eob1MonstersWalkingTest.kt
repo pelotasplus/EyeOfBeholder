@@ -129,7 +129,7 @@ class Eob1MonstersWalkingTest {
     fun `a rest does not calm it`() {
         val party = Location(21, 9)
         var world = alone(Location(20, 7), Direction.SOUTH, party).let { it.copy(monsters = it.monsters.map { m -> m.scaredOff(party) }) }
-        val resting = Resting(kinds, rules = MonsterRules.EOB1)
+        val resting = Resting(kinds, game = GameTitle.EOB1)
 
         repeat(MonsterInstance.WALKS_AFRAID) {
             world = when (val rest = resting.begin(world, walking)) {

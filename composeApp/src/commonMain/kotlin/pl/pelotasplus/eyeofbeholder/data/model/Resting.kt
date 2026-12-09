@@ -41,7 +41,8 @@ class Resting(
     private val stepping: MonsterStepping? = null,
     val types: ItemTypes? = null,
     private val level: Int? = null,
-    private val rules: MonsterRules = MonsterRules.EOB2,
+    private val game: GameTitle = GameTitle.EOB2,
+    private val rules: MonsterRules = game.monsterRules,
 ) {
 
     /**
@@ -58,7 +59,7 @@ class Resting(
         if (settled.monsters.any { !(it.standingBy && !it.provoked) && settled.isBesideTheParty(it) }) {
             return Rest.SomethingIsNear(settled)
         }
-        if (level == THE_NIGHTMARE_FLOOR) return Rest.Dreamt(settled)
+        if (game == GameTitle.EOB2 && level == THE_NIGHTMARE_FLOOR) return Rest.Dreamt(settled)
         return Rest.Slept(settled)
     }
 

@@ -4,6 +4,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.CutScene
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.Rest
@@ -29,6 +30,11 @@ class TheNightmareTest {
     @Test
     fun `a floor that forbids rest forbids it before anybody dreams`() {
         assertIs<Rest.NotHere>(Resting(kinds = emptyList(), level = 3).begin(world.copy(preventRest = true)))
+    }
+
+    @Test
+    fun `the first game's third floor is slept on like any other`() {
+        assertIs<Rest.Slept>(Resting(kinds = emptyList(), level = 3, game = GameTitle.EOB1).begin(world))
     }
 
     @Test

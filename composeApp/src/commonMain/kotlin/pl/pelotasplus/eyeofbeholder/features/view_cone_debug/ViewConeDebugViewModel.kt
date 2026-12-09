@@ -2146,7 +2146,7 @@ class ViewConeDebugViewModel(
             stepping = stepping(),
             types = itemTypes,
             level = inf?.let { levelNumber(it.name) },
-            rules = game.monsterRules,
+            game = game,
         )
 
         sleeping?.cancel()
