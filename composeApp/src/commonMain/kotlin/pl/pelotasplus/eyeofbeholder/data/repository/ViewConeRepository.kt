@@ -821,7 +821,8 @@ class ViewConeRepositoryImpl(
 
     /**
      * A conjured bolt, cut at the size it is seen at where the sheet keeps
-     * smaller copies, and shrunk and faded here where it does not.
+     * smaller copies, and shrunk here where it does not. It gives its own
+     * light, so distance never fades it.
      */
     private fun drawBolt(
         viewPort: ViewPort,
@@ -838,7 +839,7 @@ class ViewConeRepositoryImpl(
             scaleSteps = itemShapes.stillToShrink(flying.looksLike, steps),
             over = over,
             mirrored = flying.onTheRightOfItsWay,
-            fadeSteps = itemShapes.fadeFor(steps),
+            fadeSteps = ScaleSteps(0),
             evenColumnsOnly = itemShapes.preScaled,
         )
     }
@@ -888,7 +889,7 @@ class ViewConeRepositoryImpl(
             }
         }
 
-        val shape = sheetFor(what.icon, small, large)?.getItemIcon(what.icon, itemShapes) ?: return null
+        val shape = sheetFor(what.icon, small, large)?.getItemIcon(what.icon, itemShapes, smaller) ?: return null
 
         return InTheAir(shape, mirrored = flying.going == facing.turnedBy(QUARTER_RIGHT))
     }
