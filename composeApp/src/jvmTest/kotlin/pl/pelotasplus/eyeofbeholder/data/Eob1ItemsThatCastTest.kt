@@ -167,6 +167,29 @@ class Eob1ItemsThatCastTest {
         )
     }
 
+    @Test
+    fun `an EoB1 enchanted weapon carries its number after its name`() {
+        val sword = definitions.items.first {
+            it.level > 0 && types.kindOf(it) == ItemKind.SWUNG_BY_HAND && definitions.names[it.nameIdentified].isEmpty()
+        }
+        val looksLike = definitions.names[sword.nameUnidentified]
+
+        assertEquals("$looksLike +2", definitions.names.of(sword.copy(value = 2), types, evenIfUnknown = true))
+        assertEquals(
+            "Cursed $looksLike -1",
+            definitions.names.of(sword.copy(value = -1), types, evenIfUnknown = true),
+        )
+    }
+
+    @Test
+    fun `a wand that casts no spell spends no charge`() {
+        val wand = definitions.items.first { it.exists && types.kindOf(it) == ItemKind.WAND }
+            .copy(type = ItemTypeId(48))
+
+        assertEquals(WhatCastingCosts.Nothing, types.whatCastingCosts(wand.copy(value = 5), list))
+        assertEquals(WhatCastingCosts.Nothing, types.whatCastingCosts(wand.copy(value = 0), list))
+    }
+
     /**
      * A square of level one and a way to face from it, with the square ahead
      * open and the side of the square beyond it facing back answering [beyond].

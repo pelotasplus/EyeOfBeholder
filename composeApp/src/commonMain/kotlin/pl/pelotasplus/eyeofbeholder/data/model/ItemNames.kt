@@ -22,9 +22,7 @@ data class ItemNames(
      * Until the party know what a thing is they call it what it looks like.
      * Once they know, it is called what it is — except that a plain enchanted
      * weapon has no name of its own, only a number, so it is called what it
-     * looks like with the number on the front: a Long Sword the party have
-     * identified as enchanted is a "+1 Long Sword", and a cursed one is a
-     * "-1 Cursed Long Sword".
+     * looks like with the number added — see [MagicWords.withABonus].
      *
      * @param types what kind of thing it is, which decides what the number
      *   means. On a weapon or a piece of armour it is a bonus; on a potion, a
@@ -45,11 +43,7 @@ data class ItemNames(
         val kind = types?.kindOf(item) ?: return looksLike
 
         return when (kind) {
-            in NUMBER_IS_A_BONUS -> when {
-                value == 0 -> looksLike
-                value < 0 -> "$value Cursed $looksLike"
-                else -> "+$value $looksLike"
-            }
+            in NUMBER_IS_A_BONUS -> if (value == 0) looksLike else words.withABonus(looksLike, value)
 
             ItemKind.MAGE_SCROLL -> named(MAGE_SCROLL_NAME, words.onAScroll(kind, value))
             ItemKind.CLERIC_SCROLL -> named(CLERIC_SCROLL_NAME, words.onAScroll(kind, value))
@@ -111,7 +105,20 @@ class MagicWords(
     private val onScrolls: List<String>,
     private val onWands: List<String>,
     val wandCalledByItsEffect: Int?,
+    private val bonusAfterTheName: Boolean,
 ) {
+    /**
+     * A weapon or armour called by its bonus: "+1 Long Sword" and "-1 Cursed
+     * Long Sword" in the second game, "Long Sword +1" and "Cursed Long Sword
+     * -1" in the first.
+     */
+    fun withABonus(name: String, bonus: Int): String = when {
+        bonusAfterTheName && bonus < 0 -> "Cursed $name $bonus"
+        bonusAfterTheName -> "$name +$bonus"
+        bonus < 0 -> "$bonus Cursed $name"
+        else -> "+$bonus $name"
+    }
+
     fun onAScroll(kind: ItemKind, value: Int): String? =
         spells.scrollIndex(kind, value)?.let { onScrolls.getOrNull(it) }
 
@@ -136,6 +143,7 @@ class MagicWords(
             },
             onWands = listOf("Stick", "Lightning", "Frost", "Curing", "Fireball", "Silvias", "Magic Missile"),
             wandCalledByItsEffect = null,
+            bonusAfterTheName = true,
         )
 
         /**
@@ -152,6 +160,7 @@ class MagicWords(
                 "Fireball", "Starfire", "Magic Missile", "Dispel Magic",
             ),
             wandCalledByItsEffect = 5,
+            bonusAfterTheName = false,
         )
 
         /**

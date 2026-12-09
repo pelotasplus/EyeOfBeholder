@@ -301,7 +301,7 @@ data class ItemTypes(
             }
         }
 
-        return when (kindOf(held)) {
+        return when (kind) {
             ItemKind.SWUNG_BY_HAND -> HandUse.Swing
             ItemKind.THROWN -> HandUse.Throw
             ItemKind.A_LAUNCHER -> HandUse.Shoot
@@ -447,8 +447,8 @@ data class ItemTypes(
      */
     fun whatCastingCosts(item: Item, list: SpellList = SpellList.EOB2): WhatCastingCosts = when (item.type) {
         in list.wandsThatSpend ->
-            if ((list.wands[item.value] as? WandCasts.ASpell)?.spendsACharge == false) WhatCastingCosts.Nothing
-            else WhatCastingCosts.OneCharge
+            if ((list.wands[item.value] as? WandCasts.ASpell)?.spendsACharge == true) WhatCastingCosts.OneCharge
+            else WhatCastingCosts.Nothing
 
         in SCROLLS_READ_ONCE -> WhatCastingCosts.AllOfIt
 
