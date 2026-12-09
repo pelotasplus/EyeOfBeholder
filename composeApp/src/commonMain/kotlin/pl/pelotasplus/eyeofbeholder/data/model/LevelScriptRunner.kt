@@ -1009,7 +1009,7 @@ class LevelScriptRunner(
                 is SetWall -> notYet(token, "this wall", "the wall is left as it was")
 
                 is GiveExperience -> state = state.partyEarns(token.points, dice)
-                is StealItem -> state = state.robbed(token, level, stage.pageOnShow, game.itemShapes, dice)
+                is StealItem -> state = state.robbed(token, level, stage.pageOnShow, game.itemShapes, itemTypes, dice)
                 is IdentifyItems -> state = state.identifiedAt(level, token.at)
                 is NoOp -> Unit
             }

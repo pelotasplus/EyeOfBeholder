@@ -18,6 +18,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.script.SetFlag
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
+import pl.pelotasplus.eyeofbeholder.data.model.ItemKind
 import pl.pelotasplus.eyeofbeholder.data.model.LevelScriptRunner
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.NpcId
@@ -170,6 +171,25 @@ class Eob1ScriptRulesTest {
         assertEquals(before.champions[0].holding(CarrySlot(5)), run.world.champions[0].holding(CarrySlot(5)))
         assertEquals(ItemIndex(ItemIndex.NOTHING), run.world.champions[0].holding(CarrySlot(6)))
         assertEquals(stash, run.world.item(aSmallThing)!!.location)
+    }
+
+    @Test
+    fun `a stolen ring stops protecting its wearer`() = runBlocking {
+        val ring = CarrySlot.RINGS.first()
+        val protection = ItemIndex(
+            things.first {
+                val item = world.items[it]
+                types.kindOf(item) == ItemKind.ARMOUR && item.value > 0 && shapeOf(it) >= game.itemShapes.firstSmallShape
+            },
+        )
+        val bare = holding().carrying(PartySlot(0), ring, ItemIndex(ItemIndex.NOTHING), types)
+        val wearing = bare.carrying(PartySlot(0), ring, protection, types)
+        assertTrue(wearing.champions[0].armorClass != bare.champions[0].armorClass)
+
+        val run = ran(stealFromTheFirst, from = wearing, dice = rolling(slot = ring.index), pageOnShow = PartySlot(1))
+
+        assertEquals(stash, run.world.item(protection)!!.location)
+        assertEquals(bare.champions[0].armorClass, run.world.champions[0].armorClass)
     }
 
     @Test
