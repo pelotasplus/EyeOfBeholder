@@ -239,14 +239,16 @@ data class MonsterInstance(
      * listed it or a script conjured it, so a pair of the same creature take
      * different numbers of blows.
      */
-    fun rolledFor(kind: MonsterProperty, dice: Dice): MonsterInstance {
+    fun rolledFor(
+        kind: MonsterProperty,
+        dice: Dice,
+        readiness: MonsterRules.ShotReadiness = MonsterRules.ShotReadiness.RaceAD3,
+    ): MonsterInstance {
         val rolled = dice.roll(kind.hpDcTimes, kind.hpDcPips, kind.hpDcBase)
         return copy(
             hitPoints = HitPoints(current = rolled, max = rolled),
             shotsLeft = kind.numRemoteAttacks,
-            // Two of a kind placed together do not fire in step: each starts
-            // somewhere different in its wait.
-            stepsTillItShoots = dice.roll(1, 3, 0),
+            stepsTillItShoots = readiness.firstWait(dice),
         )
     }
 

@@ -1,5 +1,7 @@
 package pl.pelotasplus.eyeofbeholder.data.model
 
+private const val ONLY_IN_THE_FIRST_GAME = -1
+
 /**
  * Every spell there is, which is one list rather than two.
  *
@@ -19,7 +21,9 @@ package pl.pelotasplus.eyeofbeholder.data.model
  * one of those *does* is [MonsterSpell], which counts its own kinds separately
  * — that is a list of things that fly, and this is a list of spells.
  *
- * @property asWritten the number a scroll, a wand or a script names it by
+ * @property asWritten the number a second-game scroll, wand or script names
+ *   it by. Each game's numbers are its [SpellList]; this is what the second
+ *   game's is built from.
  * @property calledIt what a player sees it called, capitals and all
  * @property heardAs what is heard when it is cast, or nothing for the silent
  * @property throwsSparks whether casting it scatters [SparksInTheRoom] across
@@ -743,7 +747,42 @@ enum class Spell(
     A_DEATH_SPELL(66, "death spell", TrackIndex(101)),
     A_DISINTEGRATION(67, "disintegrate", TrackIndex(101)),
     WOUNDS_CAUSED_AT_A_DISTANCE(68, "cause critical wounds", TrackIndex(101)),
-    STONE_AT_A_DISTANCE(69, "flesh to stone", TrackIndex(101));
+    STONE_AT_A_DISTANCE(69, "flesh to stone", TrackIndex(101)),
+
+    // The first game's own, which the second has no number for.
+    READ_MAGIC(ONLY_IN_THE_FIRST_GAME, "read magic"),
+    KNOCK(ONLY_IN_THE_FIRST_GAME, "knock"),
+    STINKING_CLOUD(ONLY_IN_THE_FIRST_GAME, "stinking cloud"),
+    FLAME_ARROW(
+        ONLY_IN_THE_FIRST_GAME,
+        "flame arrow",
+        throws = ThrownSpell(
+            // the first game draws it as the acid arrow and sends it as far
+            flies = MonsterSpell.MELFS_ACID_ARROW,
+            dealing = DamageDice(times = 5, pips = 6, base = 0),
+            counted = CountedBy.EVERY_LEVEL,
+            hurting = setOf(HarmKind.MAGIC, HarmKind.FIRE),
+            aimed = true,
+            thrownOff = SavingThrow.A_SPELL,
+        ),
+    ),
+
+    /**
+     * Laid on whoever is pointed at, and recast rather than refused: a second
+     * casting rolls the count afresh.
+     */
+    STONESKIN(
+        ONLY_IN_THE_FIRST_GAME,
+        "stoneskin",
+        settlesOn = SettlesOn.WHOEVER_IS_POINTED_AT,
+        lasts = HowLongASpellRuns.WornThroughByBlows(pips = 4),
+        castAgainRatherThanRefused = true,
+    ),
+    CLOUDKILL(ONLY_IN_THE_FIRST_GAME, "cloudkill"),
+    PROTECTION_FROM_LIGHTNING(ONLY_IN_THE_FIRST_GAME, "protection from lightning"),
+
+    /** The first game's monsters' lightning, which nobody learns. */
+    A_FLAT_LIGHTNING(ONLY_IN_THE_FIRST_GAME, "lightning bolt");
 
     /**
      * Whether casting this is enough to give away somebody hiding.
@@ -756,8 +795,12 @@ enum class Spell(
     val givesTheCasterAway: Boolean get() = this in GIVE_THE_CASTER_AWAY
 
     companion object {
+        /** The [asWritten] of a spell only the first game has: the second game's numbers are what [asWritten] holds. */
+        const val NOT_IN_THE_SECOND_GAME = ONLY_IN_THE_FIRST_GAME
+
         /** Which spell that number is, or none for a number nothing uses. */
-        fun of(asWritten: Int): Spell? = entries.firstOrNull { it.asWritten == asWritten }
+        fun of(asWritten: Int): Spell? =
+            if (asWritten == NOT_IN_THE_SECOND_GAME) null else entries.firstOrNull { it.asWritten == asWritten }
 
         /**
          * The spells whose casting costs the caster their hiding.
@@ -773,6 +816,7 @@ enum class Spell(
             MAGIC_MISSILE,
             MELFS_ACID_ARROW,
             FIREBALL,
+            FLAME_ARROW,
             HOLD_PERSON,
             LIGHTNING_BOLT,
             FEAR,
@@ -792,9 +836,21 @@ enum class Spell(
     }
 }
 
+/** What waving a wand does, which its value says and a game's table looks up. */
+sealed interface WandCasts {
+    /** Casts [spell], which takes a charge off a wand of a type that runs down unless [spendsACharge] says not. */
+    data class ASpell(val spell: Spell, val spendsACharge: Boolean = true) : WandCasts
+
+    /** Pushes whatever stands on the square ahead one square further on, and costs nothing. */
+    data object PushesBack : WandCasts
+
+    /** Nothing, and says so. */
+    data object Nothing : WandCasts
+}
+
 /**
- * The eight kinds of wand, which say which of eight they are rather than what
- * they do.
+ * The second game's eight kinds of wand, which say which of eight they are
+ * rather than what they do.
  *
  * A wand's own number is what is written on it; what it casts is looked up.
  * [SPENT] is one with nothing left in it, which says so and does nothing.

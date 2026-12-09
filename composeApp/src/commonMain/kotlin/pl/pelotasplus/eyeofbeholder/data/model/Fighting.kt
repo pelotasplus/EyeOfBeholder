@@ -21,6 +21,7 @@ class Fighting(
     private val level: Int = 0,
     private val wallsThatGiveWay: Set<WallByte> = emptySet(),
     private val rules: MonsterRules = MonsterRules.EOB2,
+    private val spellRules: SpellRules = SpellRules.EOB2,
 ) {
 
     /** A blow, and the world it leaves behind. */
@@ -180,7 +181,7 @@ class Fighting(
         // flame blade in full, which reads like an oversight and is not —
         // what a spell looks like is not what a blow from it is made of, and
         // a kind of harm only reaches a creature from a spell that flies.
-        if (kind?.immunities?.shrugsOff(setOf(HarmKind.MAGIC)) == true) return Damage(0)
+        if (spellRules.shrugsOff(kind?.immunities, setOf(HarmKind.MAGIC))) return Damage(0)
 
         if (kind != null && dice.roll(1, 100, 0) < kind.dmgModifierEvade) return Damage(0)
         return softened

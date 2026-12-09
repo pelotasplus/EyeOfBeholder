@@ -945,9 +945,10 @@ data class GameState(
         subLevel: Int = 0,
         kinds: List<MonsterProperty> = emptyList(),
         dice: Dice = Dice.random,
+        rules: MonsterRules = MonsterRules.EOB2,
     ) = copy(
         monsters = remembersOn(level, kinds)?.map { it.shotsCountedIfNot(kinds) } ?: places.map {
-            it.copy(subLevel = subLevel, level = level).rolledIfKnown(kinds, dice)
+            it.copy(subLevel = subLevel, level = level).rolledIfKnown(kinds, dice, rules)
         },
         mazes = if (maz == null) mazes else mazes + (level to maz),
     )
@@ -975,9 +976,10 @@ data class GameState(
         subLevel: Int = 0,
         kinds: List<MonsterProperty> = emptyList(),
         dice: Dice = Dice.random,
+        rules: MonsterRules = MonsterRules.EOB2,
     ) = copy(
         monsters = places.map {
-            it.copy(subLevel = subLevel, level = level).rolledIfKnown(kinds, dice)
+            it.copy(subLevel = subLevel, level = level).rolledIfKnown(kinds, dice, rules)
         },
         mazes = if (maz == null) mazes else mazes + (level to maz),
     )
@@ -1261,7 +1263,7 @@ data class GameState(
         return world.copy(
             monsters = world.monsters + MonsterInstance
                 .spawnedBy(spawn, slot, subLevel, level)
-                .rolledIfKnown(kinds, dice),
+                .rolledIfKnown(kinds, dice, rules),
         )
     }
 
@@ -1493,8 +1495,8 @@ data class GameState(
         return gone.hurtBy(Harm.of(A_SPORE_GOING_OFF, gone, types, dice))
     }
 
-    private fun MonsterInstance.rolledIfKnown(kinds: List<MonsterProperty>, dice: Dice) =
-        kinds.firstOrNull { it.id == type.value }?.let { rolledFor(it, dice) } ?: this
+    private fun MonsterInstance.rolledIfKnown(kinds: List<MonsterProperty>, dice: Dice, rules: MonsterRules) =
+        kinds.firstOrNull { it.id == type.value }?.let { rolledFor(it, dice, rules.shotReadiness) } ?: this
 
     // A save written before shots were counted has no count, and no count
     // would never run out.
@@ -2171,6 +2173,20 @@ data class GameState(
         LaidOnAChampion.Raises -> withChampion(whom) { it.raised() }
 
         LaidOnAChampion.Uncurses -> cursesLiftedFrom(whom)
+
+        LaidOnAChampion.Dispels -> spellsDispelledOn(whom)
+    }
+
+    /**
+     * Every spell on [whom] ended at once, and what any of them lent taken
+     * back as it would be at its natural end. One over the whole party is
+     * nobody's to lose.
+     */
+    fun spellsDispelledOn(whom: PartySlot): GameState {
+        val ended = running.over(whom).filter { it.on == whom }
+        return ended.fold(copy(running = running.without(ended))) { world, over ->
+            if (over.lent == 0) world else world.hitPointsTakenBack(whom, over.lent)
+        }
     }
 
     /**
@@ -2356,6 +2372,12 @@ data class GameState(
 
     fun mysticDefenceSpent() = copy(running = running.spent(Spell.MYSTIC_DEFENCE))
 
+    /** A landed blow counted against [whom]'s stoneskin; true where it does no harm. */
+    fun blowTakenByStoneskin(whom: PartySlot): Pair<GameState, Boolean> {
+        val (left, turnedAside) = running.blowTaken(whom)
+        return copy(running = left) to turnedAside
+    }
+
     /**
      * A spell put on the party, or null where it is already in force — which
      * is refused and said so rather than begun again.
@@ -2394,7 +2416,8 @@ data class GameState(
         dice: Dice = Dice.random,
     ): GameState? {
         val lent = spell.lends?.let { dice.roll(it.times, it.pips, it.base) } ?: 0
-        val begun = running.begun(spell, by, casterLevel, on = whom, lent = lent) ?: return null
+        val blows = (spell.lasts as? HowLongASpellRuns.WornThroughByBlows)?.rolledFor(casterLevel, dice)
+        val begun = running.begun(spell, by, casterLevel, on = whom, lent = lent, blows = blows) ?: return null
 
         return copy(running = begun)
             .let { if (lent == 0) it else it.hitPointsLentTo(whom, lent) }
@@ -2624,11 +2647,11 @@ data class GameState(
      * A wand on its last use goes the way a scroll does, so the hand is empty
      * rather than holding something that answers nothing.
      */
-    fun castOutOf(whose: PartySlot, hand: CarrySlot, types: ItemTypes): GameState {
+    fun castOutOf(whose: PartySlot, hand: CarrySlot, types: ItemTypes, list: SpellList = SpellList.EOB2): GameState {
         val held = item(champions.getOrNull(whose.index)?.holding(hand) ?: return this)
             ?: return this
 
-        return when (types.whatCastingCosts(held)) {
+        return when (types.whatCastingCosts(held, list)) {
             WhatCastingCosts.Nothing -> this
             WhatCastingCosts.AllOfIt -> slotEmptied(whose, hand)
             WhatCastingCosts.OneCharge ->

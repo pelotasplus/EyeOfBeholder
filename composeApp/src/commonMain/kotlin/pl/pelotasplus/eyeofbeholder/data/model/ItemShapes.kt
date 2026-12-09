@@ -34,6 +34,12 @@ data class ItemShapes(
      * many that have none; see [Cps.Companion.inFlightShapeOf].
      */
     val inFlight: List<Int>,
+    /**
+     * Which thrown shape each conjured bolt is, on a sheet that keeps them
+     * among the thrown things; empty where they sit apart, at the rectangles
+     * [ConjuredBolt] names.
+     */
+    val bolts: Map<ConjuredBolt, Int> = emptyMap(),
 ) {
     /**
      * Where an icon's shape lives, and so how big the thing is: the small
@@ -86,8 +92,8 @@ data class ItemShapes(
         val full = locate(icon)
         if (smaller == 0) return full
         val copy = smaller - 1
-        val y = FULL_HEIGHT + copy * COPY_SPACING
-        val h = if (copy < 2) COPY_HEIGHT else COPY_HEIGHT / 2
+        val y = copyBelow(copy)
+        val h = copyHeight(copy)
         return when (full) {
             is Cps.ShapeLocation.LargeItem -> full.copy(y = full.y + y, w = LARGE_WIDTH - 16 - copy * 16, h = h)
             is Cps.ShapeLocation.SmallItem -> full.copy(y = full.y + y, w = SMALL_WIDTH - 8 - copy * 8, h = h)
@@ -95,10 +101,34 @@ data class ItemShapes(
         }
     }
 
+    /**
+     * Where a conjured bolt is cut from the sheet of thrown things, [smaller]
+     * steps down from up close. Where the sheet keeps no smaller copies the
+     * shape is the same at every distance, and shrinking it is the drawing's
+     * business.
+     */
+    fun locate(bolt: ConjuredBolt, smaller: Int): Cps.ThrownShape {
+        val shape = bolts[bolt] ?: return Cps.ThrownShape(bolt.x, bolt.y, bolt.width, bolt.height)
+        val x = (shape / perColumn) * SMALL_WIDTH
+        val y = (shape % perColumn) * rowHeight
+        if (smaller == 0) return Cps.ThrownShape(x, y, SMALL_WIDTH, FULL_HEIGHT)
+        val copy = (smaller - 1).coerceAtMost(SMALLEST_COPY)
+        return Cps.ThrownShape(x, y + copyBelow(copy), SMALL_WIDTH - 8 - copy * 8, copyHeight(copy))
+    }
+
+    /** How many steps smaller a bolt cut by [locate] is than it will be drawn. */
+    fun stillToShrink(bolt: ConjuredBolt, steps: ScaleSteps): ScaleSteps =
+        if (bolt in bolts) ScaleSteps(0) else steps
+
+    private fun copyBelow(copy: Int) = FULL_HEIGHT + copy * COPY_SPACING
+
+    private fun copyHeight(copy: Int) = if (copy < 2) COPY_HEIGHT else COPY_HEIGHT / 2
+
     companion object {
         private const val EVEN = -2
         private const val COPY_SPACING = 16
         private const val COPY_HEIGHT = 16
+        private const val SMALLEST_COPY = 2
 
         const val LARGE_WIDTH = 64
         const val SMALL_WIDTH = 32
@@ -131,6 +161,14 @@ data class ItemShapes(
             redSplatY = 144,
             greenSplatY = 168,
             inFlight = emptyList(),
+            bolts = mapOf(
+                ConjuredBolt.LIKE_AN_ARROW to 5,
+                ConjuredBolt.LIKE_FIRE to 6,
+                ConjuredBolt.LIKE_LIGHTNING to 7,
+                ConjuredBolt.LIKE_ICE to 8,
+                ConjuredBolt.LIKE_A_MISSILE to 9,
+                ConjuredBolt.LIKE_MOTES to 10,
+            ),
         )
 
         val EOB2 = ItemShapes(

@@ -5,6 +5,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.DamageDice
 import pl.pelotasplus.eyeofbeholder.data.model.DealtBy
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1MonsterKinds
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterSize
+import pl.pelotasplus.eyeofbeholder.data.model.RemoteWeaponChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,8 +66,20 @@ class Eob1MonsterKindsTest {
     }
 
     @Test
-    fun `no kind fires a second-game spell`() {
-        assertTrue(all.all { it.remoteWeapons.isEmpty() })
+    fun `each shooter fires what the first game gives it`() {
+        assertEquals(
+            mapOf(
+                4 to listOf(9),
+                14 to listOf(0, 0, 0, 0, 0, 2, 2, 5, 6, 0),
+                15 to listOf(-60),
+                16 to listOf(0),
+                17 to listOf(20),
+                21 to listOf(2, 10, 11, 21),
+            ),
+            all.filter { it.remoteWeapons.isNotEmpty() }.associate { it.id to it.remoteWeapons },
+        )
+        assertEquals(RemoteWeaponChoice.ByShotsLeft, all[14].remoteWeaponChoice)
+        assertEquals(RemoteWeaponChoice.AtRandom, all[21].remoteWeaponChoice)
     }
 
     private fun pl.pelotasplus.eyeofbeholder.data.model.MonsterProperty.hitDice() =

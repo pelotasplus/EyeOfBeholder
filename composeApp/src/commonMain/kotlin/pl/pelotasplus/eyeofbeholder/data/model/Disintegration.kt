@@ -14,6 +14,7 @@ class Disintegration(
     private val kinds: List<MonsterProperty> = emptyList(),
     private val itemTypes: ItemTypes? = null,
     private val dice: Dice = Dice.random,
+    private val monsterRules: MonsterRules = MonsterRules.EOB2,
 ) {
     data class Unmade(
         val world: GameState,
@@ -40,7 +41,7 @@ class Disintegration(
 
         val gone = if (!reachable) null else whatItUnmakes(world, level, ahead)
 
-        val after = (gone?.let { world.monsterHurtAndSearched(it, UNMADE, kinds, itemTypes, level, dice) } ?: world)
+        val after = (gone?.let { world.monsterHurtAndSearched(it, UNMADE, kinds, itemTypes, level, dice, rules = monsterRules) } ?: world)
             .wallsChanged(level, ahead, WallByte(0))
 
         return Unmade(after, gone)

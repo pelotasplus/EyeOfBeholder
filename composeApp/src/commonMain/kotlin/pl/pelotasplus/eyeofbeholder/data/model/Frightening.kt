@@ -12,6 +12,7 @@ package pl.pelotasplus.eyeofbeholder.data.model
 class Frightening(
     private val kinds: List<MonsterProperty> = emptyList(),
     private val dice: Dice = Dice.random,
+    private val rules: SpellRules = SpellRules.EOB2,
 ) {
     fun castAt(world: GameState): GameState {
         val ahead = world.party.facing.oneStepFrom(world.party.position)
@@ -38,6 +39,7 @@ class Frightening(
     private fun frightens(monster: MonsterInstance): Boolean {
         val kind = kinds.firstOrNull { it.id == monster.type.value } ?: return false
         if (kind.escapesASpellAimedAtIt(dice)) return false
+        if (rules.fearNeedsAHoldableKind && !kind.isOfAHoldableKind) return false
 
         return !kind.immunities.neverAfraid &&
             !monster.isHeld &&

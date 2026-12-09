@@ -615,6 +615,7 @@ class WhatHidingIsWorthTest {
                 Spell.MAGIC_MISSILE,
                 Spell.MELFS_ACID_ARROW,
                 Spell.FIREBALL,
+                Spell.FLAME_ARROW,
                 Spell.HOLD_PERSON,
                 Spell.LIGHTNING_BOLT,
                 Spell.FEAR,

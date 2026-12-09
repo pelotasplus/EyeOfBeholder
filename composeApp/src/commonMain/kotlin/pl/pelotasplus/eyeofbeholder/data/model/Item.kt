@@ -277,7 +277,7 @@ data class ItemTypes(
      * rather than by kind, which is how they were asked for before this and
      * is left alone here.
      */
-    fun whatAHandDoesWith(held: Item?): HandUse {
+    fun whatAHandDoesWith(held: Item?, list: SpellList = SpellList.EOB2): HandUse {
         if (held == null) return HandUse.Swing
         if (isEaten(held)) return HandUse.Eat
 
@@ -285,17 +285,20 @@ data class ItemTypes(
         hornBlown(held)?.let { return HandUse.Blow(it) }
 
         // A scroll's worth is the spell written on it rather than any money it
-        // would fetch, and both kinds number their spells in the same run.
-        if (kindOf(held) in scrolls) {
-            return Spell.of(held.value)?.let { HandUse.Cast(it) } ?: HandUse.NotUsedThisWay
+        // would fetch.
+        val kind = kindOf(held)
+        if (kind != null && kind in scrolls) {
+            return list.scrollCasts(held, kind)?.let { HandUse.Cast(it) } ?: HandUse.NotUsedThisWay
         }
 
-        // A wand says which of eight it is rather than which spell it casts,
-        // so what it does is looked up rather than read off it.
-        if (kindOf(held) == ItemKind.WAND) {
-            return Wand.of(held.value)?.casts
-                ?.let { HandUse.Cast(it) }
-                ?: HandUse.NothingLeftInIt
+        // A wand says which of its kind it is rather than which spell it
+        // casts, so what it does is looked up rather than read off it.
+        if (kind == ItemKind.WAND) {
+            return when (val casts = list.wands[held.value]) {
+                is WandCasts.ASpell -> HandUse.Cast(casts.spell)
+                WandCasts.PushesBack -> HandUse.PushBack
+                WandCasts.Nothing, null -> HandUse.NothingLeftInIt
+            }
         }
 
         return when (kindOf(held)) {
@@ -439,13 +442,12 @@ data class ItemTypes(
      *
      * The types are named by number because the game names them by number:
      * nothing about a wand's entry says it is a wand, and which of them are
-     * spent by being read from is written only in this table. Transcribed —
-     * two kinds of wand and three of scroll, and the wand that defends is let
-     * off by its value rather than by its type.
+     * spent by being read from is written only in the game's table — see
+     * [SpellList.wandsThatSpend]. Three kinds of scroll go up with the words.
      */
-    fun whatCastingCosts(item: Item): WhatCastingCosts = when (item.type) {
-        in WANDS_THAT_SPEND ->
-            if (Wand.of(item.value) == Wand.OF_DEFENCE) WhatCastingCosts.Nothing
+    fun whatCastingCosts(item: Item, list: SpellList = SpellList.EOB2): WhatCastingCosts = when (item.type) {
+        in list.wandsThatSpend ->
+            if ((list.wands[item.value] as? WandCasts.ASpell)?.spendsACharge == false) WhatCastingCosts.Nothing
             else WhatCastingCosts.OneCharge
 
         in SCROLLS_READ_ONCE -> WhatCastingCosts.AllOfIt
@@ -482,10 +484,7 @@ data class ItemTypes(
         val BOWSTRING = TrackIndex(26)
         val LOOSED = TrackIndex(11)
 
-        /** The two kinds of wand a use comes off — see [whatCastingCosts]. */
-        val WANDS_THAT_SPEND = setOf(ItemTypeId(48), ItemTypeId(62))
-
-        /** And the three kinds of scroll that go up with the words. */
+        /** The three kinds of scroll that go up with the words. */
         val SCROLLS_READ_ONCE = setOf(ItemTypeId(26), ItemTypeId(34), ItemTypeId(35))
     }
 }

@@ -3,11 +3,17 @@ package pl.pelotasplus.eyeofbeholder.rendering
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.model.Burst
+import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.DoorIndex
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Item
+import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.Maz
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterSpell
+import pl.pelotasplus.eyeofbeholder.data.model.Projectile
+import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
 import pl.pelotasplus.eyeofbeholder.data.model.SubLevel
 import pl.pelotasplus.eyeofbeholder.data.model.laidOut
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
@@ -116,6 +122,53 @@ class Eob1ViewPortGoldenTest {
     fun `level8 a hell hound face on`() =
         checkGolden("eob1-level8-hell-hound-face-on", "LEVEL8.INF", 6, 11, Direction.NORTH, withMonsters = true)
 
+    @Test
+    fun `a magic missile one square off`() =
+        checkGolden("eob1-bolt-missile-near", "LEVEL1.INF", 14, 16, Direction.NORTH, inFlight = aBolt(MonsterSpell.MAGIC_MISSILE, 14, 15))
+
+    @Test
+    fun `a magic missile three squares off`() =
+        checkGolden("eob1-bolt-missile-far", "LEVEL1.INF", 14, 17, Direction.NORTH, inFlight = aBolt(MonsterSpell.MAGIC_MISSILE, 14, 14))
+
+    @Test
+    fun `a lightning bolt two squares off`() =
+        checkGolden("eob1-bolt-lightning", "LEVEL1.INF", 14, 16, Direction.NORTH, inFlight = aBolt(MonsterSpell.LIGHTNING_BOLT, 14, 14))
+
+    @Test
+    fun `a fireball over the party`() =
+        checkGolden("eob1-bolt-fireball-overhead", "LEVEL1.INF", 14, 16, Direction.NORTH, inFlight = aBolt(MonsterSpell.FIREBALL, 14, 16))
+
+    @Test
+    fun `a fireball going off a square off`() {
+        var burst = Burst.of(Location(14, 15), seededDice())
+        repeat(BURNING_FOR) { burst = burst.onward(steps = 1) }
+        checkGolden("eob1-bolt-fireball-burst", "LEVEL1.INF", 14, 16, Direction.NORTH, bursting = listOf(burst))
+    }
+
+    private fun aBolt(spell: MonsterSpell, x: Int, y: Int) = listOf(
+        Projectile(
+            what = null,
+            at = Location(x, y),
+            place = SquarePlace.MIDDLE,
+            going = Direction.SOUTH,
+            thrownBy = Projectile.Thrower.TheLevel,
+            spell = spell,
+        ),
+    )
+
+    /** Dice that differ from roll to roll and are the same on every run, so a burst can be frozen. */
+    private fun seededDice(): Dice {
+        var seed = 1L
+        return Dice { times, pips, modifier ->
+            var total = modifier
+            repeat(times) {
+                seed = seed * 6364136223846793005L + 1442695040888963407L
+                total += ((seed ushr 33) % pips).toInt() + 1
+            }
+            total
+        }
+    }
+
     private fun dungeonItems(): List<Item> = runBlocking {
         laidOut(ItemsRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).loadItems().getOrThrow().items)
     }
@@ -137,6 +190,8 @@ class Eob1ViewPortGoldenTest {
         direction: Direction,
         items: List<Item> = emptyList(),
         withMonsters: Boolean = false,
+        inFlight: List<Projectile> = emptyList(),
+        bursting: List<Burst> = emptyList(),
         altered: (SubLevel) -> SubLevel = { it },
     ) = runBlocking {
         val repository = repository()
@@ -149,6 +204,8 @@ class Eob1ViewPortGoldenTest {
             playerX = x,
             playerY = y,
             direction = direction,
+            inFlight = inFlight,
+            bursting = bursting,
         ).getOrThrow()
         Goldens.check(name, frame.toImage())
     }
@@ -172,5 +229,10 @@ class Eob1ViewPortGoldenTest {
             itemShapes = ItemShapes.EOB1,
             monsterRules = MonsterRules.EOB1,
         )
+    }
+
+    private companion object {
+        /** Far enough into a burst that its sparks have spread and not yet fallen. */
+        const val BURNING_FOR = 12
     }
 }

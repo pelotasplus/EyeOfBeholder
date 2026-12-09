@@ -121,9 +121,9 @@ data class AScroll(val spell: Spell, val carriedBy: PartySlot, val slot: CarrySl
  */
 object Scribing {
 
-    fun scrollsIn(world: GameState, types: ItemTypes): List<AScroll> =
-        (1..LAST_MAGE_SPELL).mapNotNull { number ->
-            val spell = Discipline.MAGE.spellNumbered(number) ?: return@mapNotNull null
+    fun scrollsIn(world: GameState, types: ItemTypes, list: SpellList = SpellList.EOB2): List<AScroll> =
+        list.of(Discipline.MAGE).mapNotNull { spell ->
+            val number = list.indexOf(spell) ?: return@mapNotNull null
             world.champions.indices.firstNotNullOfOrNull { slot ->
                 val who = world.champions[slot]
                 if (!who.inTheParty) return@firstNotNullOfOrNull null
@@ -144,8 +144,6 @@ object Scribing {
             .carrying(scroll.carriedBy, scroll.slot, ItemIndex(ItemIndex.NOTHING), types)
 
     const val SHOWN = 6
-
-    private const val LAST_MAGE_SPELL = 32
 }
 
 /**
@@ -190,27 +188,5 @@ object CampSpellMessages {
      * cast: shorter, and capitalised. The game's own words, its misspelling
      * among them.
      */
-    fun menuNameOf(spell: Spell, discipline: Discipline): String {
-        val names = if (discipline == Discipline.MAGE) MAGE_MENU_NAMES else CLERIC_MENU_NAMES
-        return names.getOrElse(discipline.numberOf(spell)) { spell.calledIt }
-    }
-
-    private val MAGE_MENU_NAMES = listOf(
-        "", "Armor", "Burning Hands", "Detect Magic", "Magic Missile", "Shield",
-        "Shocking Grasp", "Blur", "Detect Invisible", "Imp Identify", "Invisibility",
-        "M's Acid Arrow", "Dispel Magic", "Fireball", "Haste", "Hold Person",
-        "Invisibility 10'", "Lightning Bolt", "Vampiric Touch", "Fear", "Ice Storm",
-        "Imp Invisibility", "Remove Curse", "Cone of Cold", "Hold Monster", "Wall of Force",
-        "Disintegrate", "Flesh to Stone", "Stone to Flesh", "True Seeing", "Finger of Death",
-        "Power Word Stun", "Bigby's Fist",
-    )
-
-    private val CLERIC_MENU_NAMES = listOf(
-        "", "Bless", "Cause Light Wnds", "Cure Light Wnds", "Detect Magic", "Protect-Evil",
-        "Aid", "Flame Blade", "Hold Person", "Slow Poison", "Create Food", "Dispel Magic",
-        "Magical Vestment", "Prayer", "Remove Paralysis", "Cause Serious", "Cure Serious",
-        "Neutral-Poison", "Protect-Evil 10'", "Cause Critical", "Cure Critical", "Flame Strike",
-        "Raise Dead", "Slay Living", "True Seeing", "Harm", "Heal", "Ressurection",
-        "Lay on Hands", "Turn undead",
-    )
+    fun menuNameOf(spell: Spell, list: SpellList = SpellList.EOB2): String = list.menuNameOf(spell)
 }

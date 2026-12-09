@@ -3,11 +3,18 @@ package pl.pelotasplus.eyeofbeholder.rendering
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.model.BookPosition
 import pl.pelotasplus.eyeofbeholder.data.model.CampMenu
 import pl.pelotasplus.eyeofbeholder.data.model.CharacterSheet
+import pl.pelotasplus.eyeofbeholder.data.model.Discipline
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.OpenSheet
+import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
+import pl.pelotasplus.eyeofbeholder.data.model.Spell
+import pl.pelotasplus.eyeofbeholder.data.model.SpellBook
+import pl.pelotasplus.eyeofbeholder.data.model.SpellPages
+import pl.pelotasplus.eyeofbeholder.data.model.SpellSlot
 import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
@@ -49,11 +56,32 @@ class Eob1ScreensGoldenTest {
     fun `a champion's stats`() =
         Goldens.check("eob1-character-sheet-stats", screen(sheetOf = 1, page = CharacterSheet.Page.STATS))
 
+    /** Laurann's book: two magic missiles and a shield ready, the shield picked. */
+    private val laurannsBook = SpellBook(
+        PartySlot(3),
+        Discipline.MAGE,
+        listOf(
+            0 to SpellSlot.Ready(Spell.MAGIC_MISSILE),
+            1 to SpellSlot.Ready(Spell.MAGIC_MISSILE),
+            2 to SpellSlot.Ready(Spell.SHIELD),
+        ).fold(SpellPages.NONE) { pages, (at, place) -> pages.with(at, place) },
+        BookPosition(line = 2),
+    )
+
+    @Test
+    fun `a mage's book`() = Goldens.check("eob1-book-mage", screen(book = laurannsBook))
+
+    /** Nothing ready on the tab, so the way out is what is picked. */
+    @Test
+    fun `a book with nothing ready`() =
+        Goldens.check("eob1-book-nothing-ready", screen(book = laurannsBook.onTab(2)))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
         sheetOf: Int? = null,
         page: CharacterSheet.Page = CharacterSheet.Page.BELONGINGS,
+        book: SpellBook? = null,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -100,6 +128,7 @@ class Eob1ScreensGoldenTest {
             itemTypes = types,
             itemShapes = game.itemShapes,
             fieldLayout = game.playField,
+            spells = game.spells,
         ).render(
             viewPort = viewPort,
             direction = game.startingFacing,
@@ -115,6 +144,7 @@ class Eob1ScreensGoldenTest {
                     carrying = champion.carrying.map { party.items.getOrNull(it.value)?.takeIf { _ -> it.isSomething } },
                 )
             },
+            book = book,
         ).toImage()
     }
 

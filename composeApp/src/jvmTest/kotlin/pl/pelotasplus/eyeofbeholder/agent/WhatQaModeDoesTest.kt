@@ -12,6 +12,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Projectile
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.ItemTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.ThrownSpell
 import pl.pelotasplus.eyeofbeholder.data.model.TurningUndead
 import pl.pelotasplus.eyeofbeholder.data.model.Holding
@@ -413,6 +414,28 @@ class WhatQaModeDoesTest {
     }
 
     /**
+     * The first game numbers a cleric's scroll along the cleric's own list,
+     * so cure light wounds, second on it, is a scroll worth 2.
+     */
+    @Test
+    fun `an EoB1 scroll given is the first game's number`() = runBlocking {
+        val game = GameTitle.EOB1
+        val field = ThePlayField(game).apply {
+            opened(game.startingLevel, game.startingAt, game.startingFacing)
+            until("the party") { viewModel.state.value.game.champions.any { it.inTheParty } }
+        }
+        try {
+            assertNull(field.viewModel.setUp(QaSetup.GiveScroll("Cure Light Wounds")))
+
+            val held = requireNotNull(field.viewModel.state.value.game.held)
+            assertEquals(EOB1_CLERIC_SCROLL, held.type)
+            assertEquals(2, held.value)
+        } finally {
+            field.leave()
+        }
+    }
+
+    /**
      * A wolf in front swinging at the party, on the agent's time. A spawned
      * wolf only fights once struck, and a lucky blow can kill it outright, so
      * a new one is put there and struck until one is swinging.
@@ -539,6 +562,9 @@ class WhatQaModeDoesTest {
         const val THE_CLERIC = 2
         const val ANOTHER = 0
         const val A_FEW_TICKS = 40
+
+        /** The first game's ITEM.DAT kind for a cleric's scroll. */
+        val EOB1_CLERIC_SCROLL = ItemTypeId(35)
 
         const val THE_OPENING = 1_000L
         const val A_CASTING = 300L

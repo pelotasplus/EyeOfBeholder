@@ -133,7 +133,7 @@ data class CampMenu(
             title = CampSpellMessages.SPELLS_AVAILABLE,
             titleLeft = PROMPT_LEFT,
             greyed = greyed,
-            entries = List(SpellChoosing.PAGES_SHOWN) { page ->
+            entries = List(menu.list.pagesShown) { page ->
                 MenuEntry(
                     label = "${page + 1}",
                     left = FIRST_TAB_LEFT + page * TAB_STEP,
@@ -146,7 +146,7 @@ data class CampMenu(
                 )
             } + listLines(
                 menu.onThisPage.size,
-                spoken = { CampSpellMessages.menuNameOf(menu.onThisPage[it], menu.discipline) },
+                spoken = { CampSpellMessages.menuNameOf(menu.onThisPage[it], menu.list) },
             ) { MenuChoice.SpellLine(it) } + listOf(
                 MenuEntry(
                     label = CampSpellMessages.CLEAR,
@@ -177,7 +177,7 @@ data class CampMenu(
             ) + menu.onThisPage.take(LIST_LINES).mapIndexed { line, spell ->
                 MenuNote(
                     text = CampSpellMessages.line(
-                        CampSpellMessages.menuNameOf(spell, menu.discipline),
+                        CampSpellMessages.menuNameOf(spell, menu.list),
                         menu.countOf(spell),
                     ),
                     left = LIST_X,

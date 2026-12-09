@@ -33,6 +33,17 @@ sealed interface HowLongASpellRuns {
     data class WornThroughByHarm(val base: Int, val perLevel: Int) : HowLongASpellRuns {
         fun castBySomeoneOfLevel(level: Int) = base + perLevel * level
     }
+
+    /**
+     * No clock, and worn through by blows rather than by points: a blow it
+     * takes is turned aside whole while any are left after it, so the last
+     * one it counts gets through and ends it.
+     *
+     * Half the caster's level and a die of [pips] more.
+     */
+    data class WornThroughByBlows(val pips: Int) : HowLongASpellRuns {
+        fun rolledFor(casterLevel: Int, dice: Dice) = casterLevel / 2 + dice.roll(1, pips, 0)
+    }
 }
 
 /**
@@ -122,6 +133,9 @@ data class RunningSpell(
      * [HowLongASpellRuns.WornThroughByHarm]. Null for every other.
      */
     val holdsForAnother: Int? = null,
+
+    /** How many more blows it counts — see [HowLongASpellRuns.WornThroughByBlows]. Null for every other. */
+    val blowsLeft: Int? = null,
 
     /**
      * Whether it came out of a bottle rather than a book: a potion of speed is
@@ -281,6 +295,7 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
         on: PartySlot? = null,
         lent: Int = 0,
         charged: ChargedHand? = null,
+        blows: Int? = null,
     ): SpellsRunning? {
         // One written without the check that refuses simply replaces what was
         // there, which from the party's side is a clock wound back up.
@@ -302,8 +317,24 @@ data class SpellsRunning(val all: List<RunningSpell> = emptyList()) {
                 charged = charged,
                 holdsForAnother = (lasts as? HowLongASpellRuns.WornThroughByHarm)
                     ?.castBySomeoneOfLevel(casterLevel),
+                blowsLeft = blows,
             )
         )
+    }
+
+    /**
+     * What is left once a blow has landed on [whom], and whether the blow was
+     * turned aside — see [HowLongASpellRuns.WornThroughByBlows].
+     */
+    fun blowTaken(whom: PartySlot): Pair<SpellsRunning, Boolean> {
+        val counting = all.firstOrNull { it.on == whom && it.blowsLeft != null } ?: return this to false
+        val left = counting.blowsLeft!! - 1
+
+        return if (left > 0) {
+            SpellsRunning(all.map { if (it === counting) it.copy(blowsLeft = left) else it }) to true
+        } else {
+            SpellsRunning(all.filterNot { it === counting }) to false
+        }
     }
 
     /**

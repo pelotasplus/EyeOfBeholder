@@ -14,8 +14,42 @@ class TurningUndead(
     private val kinds: List<MonsterProperty>,
     private val level: Int,
     private val dice: Dice = Dice.random,
+    private val monsterRules: MonsterRules = MonsterRules.EOB2,
 ) {
     data class Cast(val world: GameState, val reachedAny: Boolean)
+
+    /** A turning nobody cast, and whose holy symbol did it. */
+    data class Unbidden(val cast: Cast, val by: PartySlot)
+
+    /**
+     * The turning a held holy symbol does by itself on the floors [rules]
+     * name, or null where it does nothing: another floor, nobody holding one,
+     * or nothing ahead.
+     *
+     * Whoever turns best does it: a cleric at their level, a paladin at two
+     * below theirs.
+     */
+    fun unbidden(world: GameState, rules: SpellRules, types: ItemTypes): Unbidden? {
+        if (level !in rules.turnsUndeadUnbidden) return null
+
+        val (by, turnsAt) = world.champions.indices.map(::PartySlot).mapNotNull { slot ->
+            val champion = world.championIn(slot)?.takeIf { it.canAct && !it.petrified } ?: return@mapNotNull null
+            val holdsASymbol = champion.carrying.take(Champion.HANDS).any { held ->
+                world.item(held)?.let { types.kindOf(it) } == ItemKind.HOLY_SYMBOL
+            }
+            if (!holdsASymbol) return@mapNotNull null
+
+            val turnsAt = champion.levelIn(CharacterClass.CLERIC)
+                ?: champion.levelIn(CharacterClass.PALADIN)?.minus(PALADINS_TURN_LOWER)
+                ?: return@mapNotNull null
+            (slot to turnsAt).takeIf { turnsAt > 0 }
+        }.maxByOrNull { (_, turnsAt) -> turnsAt } ?: return null
+
+        val ahead = world.party.facing.oneStepFrom(world.party.position)
+        if (world.monsters.none { it.location == ahead }) return null
+
+        return Unbidden(castAt(world, turnsAt), by)
+    }
 
     /** The throw is made for anything standing ahead, undead or not, so it moves the dice either way. */
     fun castAt(world: GameState, casterLevel: Int): Cast {
@@ -44,7 +78,7 @@ class TurningUndead(
 
     /** One the blow leaves standing does not show it: a prayer lands no blow to flash at. */
     private fun destroyed(world: GameState, monster: MonsterInstance, kind: MonsterProperty): GameState {
-        val after = Wounds(kinds, dice, level).hurt(world, monster, kind.immunities.softened(UNMADE, DealtBy.Magic))
+        val after = Wounds(kinds, dice, level, monsterRules).hurt(world, monster, kind.immunities.softened(UNMADE, DealtBy.Magic))
         return after.copy(
             monsters = after.monsters.map { if (it.index == monster.index) it.copy(struck = false) else it },
         )
@@ -66,6 +100,7 @@ class TurningUndead(
         const val LEVELS_IN_A_ROW = 14
         const val DESTROYED = 0xFF
         const val OUT_OF_REACH = 99
+        const val PALADINS_TURN_LOWER = 2
 
         /**
          * A row for each resistance and a column for each caster level. Data:

@@ -187,6 +187,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Ticks
 import pl.pelotasplus.eyeofbeholder.data.model.TakingAShot
 import pl.pelotasplus.eyeofbeholder.data.model.ViewPort
 import pl.pelotasplus.eyeofbeholder.data.model.levelNumber
+import pl.pelotasplus.eyeofbeholder.data.model.pushedBack
 import pl.pelotasplus.eyeofbeholder.data.model.Flight
 import pl.pelotasplus.eyeofbeholder.data.model.canBeReachedOnto
 import pl.pelotasplus.eyeofbeholder.data.model.canBeWalkedOnto
@@ -539,7 +540,7 @@ class ViewConeDebugViewModel(
 
         // A spell picked while the last is still being cast is dropped on the floor.
         if (event is Event.ClickedTheView && openBook != null && casting?.isActive == true &&
-            SpellBookLayout.partAt(event.x, event.y) is SpellBookLayout.Part.Line
+            game.playField.book.partAt(event.x, event.y) is SpellBookLayout.Part.Line
         ) {
             return SPELL_STILL_BEING_CAST
         }
@@ -612,27 +613,34 @@ class ViewConeDebugViewModel(
             }
             is AgentAction.BookTab -> {
                 if (openBook == null) return "No book is open."
+                val layout = game.playField.book
                 Event.ClickedTheView(
-                    SpellBookLayout.TAB_LEFT + action.page * SpellBookLayout.TAB_WIDTH + SpellBookLayout.TAB_WIDTH / 2,
-                    SpellBookLayout.TOP + SpellBookLayout.TAB_HEIGHT / 2,
+                    layout.tabLeft + action.page * layout.tabWidth + layout.tabWidth / 2,
+                    layout.top + layout.tabHeight / 2,
                 )
             }
             is AgentAction.BookLine -> {
                 if (openBook == null) return "No book is open."
+                val layout = game.playField.book
                 Event.ClickedTheView(
-                    SpellBookLayout.LINE_LEFT + BOX_INSET,
-                    SpellBookLayout.LINE_TOP + action.line * SpellBookLayout.LINE_HEIGHT + SpellBookLayout.LINE_HEIGHT / 2,
+                    layout.lineLeft + BOX_INSET,
+                    layout.lineTop + action.line * SpellBookLayout.LINE_HEIGHT + SpellBookLayout.LINE_HEIGHT / 2,
                 )
             }
             AgentAction.BookAbort -> {
                 if (openBook == null) return "No book is open."
-                Event.ClickedTheView(SpellBookLayout.ABORT_LEFT + BOX_INSET, SpellBookLayout.ABORT_TOP + SpellBookLayout.BUTTON_HEIGHT / 2)
+                val layout = game.playField.book
+                Event.ClickedTheView(layout.abortLeft + BOX_INSET, layout.abortTop + layout.abortHeight / 2)
             }
             is AgentAction.BookScroll -> {
-                if (openBook == null) return "No book is open."
+                val book = openBook ?: return "No book is open."
+                if (!game.playField.book.hasButtons) {
+                    turnTo(book.scrolled())
+                    return null
+                }
                 Event.ClickedTheView(
                     if (action.down) SpellBookLayout.DOWN_LEFT + BOX_INSET else SpellBookLayout.UP_LEFT + BOX_INSET,
-                    SpellBookLayout.ABORT_TOP + SpellBookLayout.BUTTON_HEIGHT / 2,
+                    game.playField.book.abortTop + SpellBookLayout.BUTTON_HEIGHT / 2,
                 )
             }
             is AgentAction.Press -> return pressed(
@@ -955,8 +963,8 @@ class ViewConeDebugViewModel(
 
             is QaSetup.GiveSpell -> {
                 val spell = spellCalled(setup.spell) ?: return "No spell is called \"${setup.spell}\"."
-                val discipline = Discipline.of(spell)
-                val page = SpellCapacity.pageOf(spell, discipline)
+                val discipline = Discipline.of(spell, game.spells)
+                val page = SpellCapacity.pageOf(spell, discipline, game.spells)
                     ?: return "${spell.calledIt} has no level to learn it at."
                 val whose = PartySlot(setup.champion)
                 val champion = world.championIn(whose) ?: return "There is no champion ${setup.champion}."
@@ -990,7 +998,12 @@ class ViewConeDebugViewModel(
             is QaSetup.GiveScroll -> {
                 val spell = spellCalled(setup.spell) ?: return "No spell is called \"${setup.spell}\"."
                 if (world.inHand.isSomething) return "Something is on the pointer already; put it down first."
-                val kind = if (SpellCapacity.pageOf(spell, Discipline.CLERIC) != null) ItemKind.CLERIC_SCROLL else ItemKind.MAGE_SCROLL
+                val kind = if (SpellCapacity.pageOf(spell, Discipline.CLERIC, game.spells) != null) {
+                    ItemKind.CLERIC_SCROLL
+                } else {
+                    ItemKind.MAGE_SCROLL
+                }
+                val value = game.spells.scrollValueOf(spell, kind) ?: return "${spell.calledIt} is on no scroll."
                 val found = world.items.indexOfFirst { itemTypes?.kindOf(it) == kind }
                 if (found < 0) return "No scroll of that kind is in the world to copy."
                 _state.update {
@@ -999,7 +1012,7 @@ class ViewConeDebugViewModel(
                             ItemIndex(found),
                             level,
                             SquarePlace.MIDDLE,
-                            ItemOverrides(value = spell.asWritten),
+                            ItemOverrides(value = value),
                         ),
                     )
                 }
@@ -1080,6 +1093,7 @@ class ViewConeDebugViewModel(
                 )
             },
             busy = turnedAway(Event.MoveForward),
+            spells = game.spells,
         )
     }
 
@@ -1418,6 +1432,7 @@ class ViewConeDebugViewModel(
                                             maz = inf.subLevels[showing].maz,
                                             subLevel = showing,
                                             kinds = inf.subLevels[showing].monsters,
+                                            rules = game.monsterRules,
                                         )
                                     } else {
                                         world.arrivingAt(
@@ -1426,6 +1441,7 @@ class ViewConeDebugViewModel(
                                             maz = inf.subLevels[showing].maz,
                                             subLevel = showing,
                                             kinds = inf.subLevels[showing].monsters,
+                                            rules = game.monsterRules,
                                         )
                                     }
                                 }
@@ -2042,7 +2058,7 @@ class ViewConeDebugViewModel(
      * ones whose effect is nothing they would notice.
      */
     private fun drink(whose: PartySlot, slot: CarrySlot, potion: Item) {
-        val what = Potion.of(potion.value)
+        val what = game.spells.potionOf(potion.value)
         val champion = _state.value.game.championIn(whose) ?: return
 
         _state.update { it.copy(game = it.game.slotEmptied(whose, slot)) }
@@ -2359,7 +2375,7 @@ class ViewConeDebugViewModel(
 
         if (work == CampSpellWork.SCRIBE) {
             val types = itemTypes ?: return
-            if (Scribing.scrollsIn(world, types).isEmpty()) {
+            if (Scribing.scrollsIn(world, types, game.spells).isEmpty()) {
                 showMessage(CampSpellMessages.NO_SCROLLS, then = CampMenu.camp())
                 return
             }
@@ -2407,6 +2423,7 @@ class ViewConeDebugViewModel(
                     whose = whose,
                     discipline = work.discipline,
                     wearingWizardry = world.isWearing(whose, Ring.WIZARDRY, itemTypes),
+                    list = game.spells,
                 )
                 choosingSpells = choosing
                 showMenu(CampMenu.choosingSpells(choosing, spellWorkGreyed))
@@ -2415,7 +2432,7 @@ class ViewConeDebugViewModel(
             CampSpellWork.SCRIBE -> {
                 val types = itemTypes ?: return
                 scribingMage = whose
-                scrollsOffered = Scribing.offeredTo(champion, Scribing.scrollsIn(world, types))
+                scrollsOffered = Scribing.offeredTo(champion, Scribing.scrollsIn(world, types, game.spells))
                 if (scrollsOffered.isEmpty()) showMessage(CampSpellMessages.NO_SCROLLS_THIS_MAGE_NEEDS, then = CampMenu.camp())
                 else showScribing()
             }
@@ -2451,7 +2468,7 @@ class ViewConeDebugViewModel(
     private fun showScribing() {
         showMenu(
             CampMenu.scribing(
-                names = scrollsOffered.map { CampSpellMessages.menuNameOf(it.spell, Discipline.MAGE) },
+                names = scrollsOffered.map { CampSpellMessages.menuNameOf(it.spell, game.spells) },
                 picked = 0,
                 greyed = spellWorkGreyed,
             ),
@@ -2472,7 +2489,7 @@ class ViewConeDebugViewModel(
 
         val world = _state.value.game
         val champion = world.championIn(mage) ?: return
-        scrollsOffered = Scribing.offeredTo(champion, Scribing.scrollsIn(world, types))
+        scrollsOffered = Scribing.offeredTo(champion, Scribing.scrollsIn(world, types, game.spells))
         if (scrollsOffered.isEmpty()) {
             scribingMage = null
             showMenu(CampMenu.camp())
@@ -2937,7 +2954,7 @@ class ViewConeDebugViewModel(
 
         // What this hand does with what it holds, which is one thing. Without
         // an item table nothing is known about anything, and a hand swings.
-        val doing = itemTypes?.whatAHandDoesWith(held) ?: HandUse.Swing
+        val doing = itemTypes?.whatAHandDoesWith(held, game.spells) ?: HandUse.Swing
 
         // A thing read is a thing read and nothing else: the page goes up and
         // the wall in front is left alone. Asking the wall's triggers here runs
@@ -3022,6 +3039,8 @@ class ViewConeDebugViewModel(
 
             is HandUse.Cast -> castSpell(whose, doing.spell, CastFrom.AScroll(slot.slot))
 
+            HandUse.PushBack -> pushBackWhatIsAhead()
+
             // Opening a book is not taking anything to the wall ahead.
             is HandUse.OpenTheBook -> {
                 if (slot.slot.isAHand) openTheBook(whose, slot.slot, doing.discipline)
@@ -3055,6 +3074,7 @@ class ViewConeDebugViewModel(
      * which is a rule of the game and not a guess at one.
      */
     private fun usedOnTheWallAhead(whose: PartySlot, used: ItemIndex) {
+        if (!game.spellRules.usingRunsTheSquareAhead) return
         val held = _state.value.game.item(used)
         val swung = held != null && itemTypes?.isSwungByHand(held) == true
 
@@ -3137,6 +3157,7 @@ class ViewConeDebugViewModel(
             level = levelNumber(inf.name),
             wallsThatGiveWay = sublevel.wallsThatGiveWay,
             rules = game.monsterRules,
+            spellRules = game.spellRules,
         ).strike(_state.value.game, whose, hand)
 
         Logger.d(TAG) { "$whose swings with $hand: ${struck.blow}" }
@@ -3253,6 +3274,10 @@ class ViewConeDebugViewModel(
                 tickNow += GameState.CLOCK_STEP.value
                 untilTheNextFrame -= GameState.CLOCK_STEP.value
 
+                // A script hands back its own copy of the world when it ends,
+                // which would undo a turning made while it waits.
+                if (!playing.running) turnTheUndeadUnbidden()
+
                 floorClocks.nowKeeping(timersHere())
 
                 val cameRound = floorClocks.stepped(
@@ -3315,7 +3340,7 @@ class ViewConeDebugViewModel(
                 var stoodBefore = emptyList<Champion>()
                 var spellsLeft = emptyList<WhereASpellLands.Left>()
                 var spellsLanded = emptyList<Flight.Landing>()
-                var blasted = emptyList<TakingAShot.MindBlast>()
+                var blasted = emptyList<TakingAShot.Unflown>()
 
                 // Settled before the world is touched: an update that loses a
                 // race runs its block again, and the way round a corner would
@@ -3416,6 +3441,7 @@ class ViewConeDebugViewModel(
                             kinds = here.monsters,
                             landing = WhereASpellLands(level = levelNumber(state.inf.name)),
                             rules = game.monsterRules,
+                            spellRules = game.spellRules,
                         ).onward(world)
 
                         world = flown.world
@@ -3534,12 +3560,21 @@ class ViewConeDebugViewModel(
                     // blast gives — nothing crosses the room and nothing is
                     // drawn — so a second monster winding up later in the same
                     // tick must not take the voice from it.
-                    playTrack(MIND_BLAST, alongside = true)
-                    say(SpellMessages.A_MIND_BLAST)
+                    when (blast) {
+                        is TakingAShot.Unflown.MindBlast -> {
+                            playTrack(MIND_BLAST, alongside = true)
+                            say(SpellMessages.A_MIND_BLAST)
 
-                    blast.held.forEach { whose ->
-                        sayOf(whose) {
-                            ChampionMessages.nowIs(it, WhatABlowLeaves.PARALYSIS.calledIt)
+                            blast.held.forEach { whose ->
+                                sayOf(whose) {
+                                    ChampionMessages.nowIs(it, WhatABlowLeaves.PARALYSIS.calledIt)
+                                }
+                            }
+                        }
+
+                        is TakingAShot.Unflown.EveryoneWounded -> {
+                            playTrack(EVERYONE_WOUNDED, alongside = true)
+                            blast.hurt.forEach { whose -> sayOf(whose, SpellMessages::hitByCauseSeriousWounds) }
                         }
                     }
                 }
@@ -3756,7 +3791,13 @@ class ViewConeDebugViewModel(
     private fun shooting(): TakingAShot? {
         val inf = _state.value.inf ?: return null
         val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return null
-        return TakingAShot(sublevel, levelNumber(inf.name), sublevel.monsters)
+        return TakingAShot(
+            sublevel,
+            levelNumber(inf.name),
+            sublevel.monsters,
+            rules = game.monsterRules,
+            flights = game.spells.flights,
+        )
     }
 
     /** How a monster shifts its feet on its own square, rooted or not. */
@@ -3871,7 +3912,7 @@ class ViewConeDebugViewModel(
         val inf = _state.value.inf ?: return
         val level = levelNumber(inf.name)
         val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return
-        val wounds = Wounds(kinds = sublevel.monsters, level = level)
+        val wounds = Wounds(kinds = sublevel.monsters, level = level, rules = game.monsterRules)
         val world = _state.value.game
 
         val dealt = if (wounding == Wounding.Slays) {
@@ -3910,6 +3951,7 @@ class ViewConeDebugViewModel(
         val unmade = Disintegration(
             kinds = sublevel.monsters,
             itemTypes = itemTypes,
+            monsterRules = game.monsterRules,
         ).castAheadOf(_state.value.game, level, reachable)
 
         _state.update { it.copy(game = unmade.world) }
@@ -3950,8 +3992,11 @@ class ViewConeDebugViewModel(
         renderViewPort()
     }
 
-    private fun spellCalled(name: String): Spell? = Spell.entries.firstOrNull {
-        it.calledIt.equals(name, ignoreCase = true) || it.name.equals(name.replace(' ', '_'), ignoreCase = true)
+    /** A spell of this game's list, by what it is called, its menu name, or its constant. */
+    private fun spellCalled(name: String): Spell? = Spell.entries.filter { game.spells.indexOf(it) != null }.firstOrNull {
+        it.calledIt.equals(name, ignoreCase = true) ||
+            game.spells.menuNameOf(it).equals(name, ignoreCase = true) ||
+            it.name.equals(name.replace(' ', '_'), ignoreCase = true)
     }
 
     /** Reach is the party's own: what they could not walk onto, a spell cannot pick a creature off. */
@@ -3982,7 +4027,7 @@ class ViewConeDebugViewModel(
     private fun frightenWhatIsAhead() {
         val sublevel = _state.value.inf?.subLevels?.getOrNull(_state.value.subLevel) ?: return
 
-        _state.update { it.copy(game = Frightening(kinds = sublevel.monsters).castAt(it.game)) }
+        _state.update { it.copy(game = Frightening(kinds = sublevel.monsters, rules = game.spellRules).castAt(it.game)) }
         renderViewPort()
         keepTheFightGoing()
     }
@@ -3991,7 +4036,7 @@ class ViewConeDebugViewModel(
         val inf = _state.value.inf ?: return
         val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return
 
-        val cast = TurningUndead(kinds = sublevel.monsters, level = levelNumber(inf.name))
+        val cast = TurningUndead(kinds = sublevel.monsters, level = levelNumber(inf.name), monsterRules = game.monsterRules)
             .castAt(_state.value.game, casterLevel)
 
         _state.update { it.copy(game = cast.world) }
@@ -4000,6 +4045,24 @@ class ViewConeDebugViewModel(
         viewModelScope.launch { playTrack(UNDEAD_TURNED) }
         renderViewPort()
         keepTheFightGoing()
+    }
+
+    /** A held holy symbol turning what is ahead by itself, on the floors where it does. */
+    private fun turnTheUndeadUnbidden() {
+        val inf = _state.value.inf ?: return
+        val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return
+        val types = itemTypes ?: return
+
+        val came = TurningUndead(kinds = sublevel.monsters, level = levelNumber(inf.name), monsterRules = game.monsterRules)
+            .unbidden(_state.value.game, game.spellRules, types) ?: return
+
+        _state.update { it.copy(game = came.cast.world) }
+        if (!came.cast.reachedAny) return
+
+        sayOf(came.by) { SpellMessages.turnsUndead(it) }
+        viewModelScope.launch { playTrack(UNDEAD_TURNED) }
+        viewModelScope.launch { showTheSparks() }
+        renderViewPort()
     }
 
     /** The square the party are looking at, which is the only one aimed at. */
@@ -4085,7 +4148,10 @@ class ViewConeDebugViewModel(
         }
 
         val level = _state.value.inf?.name?.let(::levelNumber) ?: 0
-        val struck = AConeOfCold(kinds = kinds, itemTypes = itemTypes, level = level)
+        val struck = AConeOfCold(
+            kinds = kinds, itemTypes = itemTypes, level = level,
+            rules = game.spellRules, monsterRules = game.monsterRules,
+        )
             .castBy(_state.value.game, casterLevel)
 
         // The swirl is gone from the world by here, so this is the frame that
@@ -4119,7 +4185,10 @@ class ViewConeDebugViewModel(
         tick(AFanOfFlame.HELD_FOR)
 
         val level = _state.value.inf?.name?.let(::levelNumber) ?: 0
-        val struck = BurningHands(kinds = kinds, itemTypes = itemTypes, level = level)
+        val struck = BurningHands(
+            kinds = kinds, itemTypes = itemTypes, level = level,
+            rules = game.spellRules, monsterRules = game.monsterRules,
+        )
             .castBy(_state.value.game, casterLevel)
 
         // The fan comes off in the same frame that shows what it left, so the
@@ -4386,7 +4455,7 @@ class ViewConeDebugViewModel(
             closeTheBook()
             return
         }
-        when (val part = SpellBookLayout.partAt(x, y)) {
+        when (val part = game.playField.book.partAt(x, y)) {
             is SpellBookLayout.Part.Tab -> turnTo(book.onTab(part.page))
             is SpellBookLayout.Part.Line -> {
                 val picked = book.picked(part.line) ?: return
@@ -5058,6 +5127,40 @@ class ViewConeDebugViewModel(
      * scroll in the whole dungeon carrying the spell those carvings want, and
      * six squares that each need a casting to open.
      */
+    /** The party's own square asked what it makes of [spell], in a game whose squares are asked. */
+    private fun askTheSquareAbout(spell: Spell) {
+        if (!game.spellRules.castingRunsTheSquare) return
+        runTriggersAt(
+            at = _state.value.game.party.position,
+            event = ScriptEvent.A_SPELL_WAS_CAST,
+            cast = spell,
+        )
+    }
+
+    /**
+     * The wand that pushes: its sparks go up whatever happens, and then
+     * whatever stands ahead is moved one square on — see [pushedBack] — or
+     * the party are told it did nothing.
+     */
+    private fun pushBackWhatIsAhead() {
+        if (casting?.isActive == true) return
+        val inf = _state.value.inf ?: return
+        val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return
+
+        viewModelScope.launch { playTrack(PUSHED_BACK) }
+        casting = viewModelScope.launch {
+            showTheSparks()
+            val pushed = _state.value.game.pushedBack(levelNumber(inf.name), sublevel)
+            if (pushed == null) {
+                say(ItemMessages.NO_EFFECT)
+                drawWords()
+            } else {
+                _state.update { it.copy(game = pushed) }
+                drawViewPort()
+            }
+        }
+    }
+
     private fun castSpell(whose: PartySlot, spell: Spell, from: CastFrom) {
         if (!canCastFrom(whose, from)) return
         if (casting?.isActive == true) return
@@ -5071,7 +5174,7 @@ class ViewConeDebugViewModel(
         // casting afterwards is what keeps a question left unanswered from
         // costing anything: a scroll spent before the answer would be a scroll
         // spent on nobody every time the party thought better of it.
-        if (spell.laidOn != null || spell.settlesOn == SettlesOn.WHOEVER_IS_POINTED_AT) {
+        if (game.spellRules.laidOn(spell) != null || spell.settlesOn == SettlesOn.WHOEVER_IS_POINTED_AT) {
             askWhoItIsFor(whose, from, spell)
             return
         }
@@ -5184,11 +5287,7 @@ class ViewConeDebugViewModel(
                 )
             }
 
-            runTriggersAt(
-                at = _state.value.game.party.position,
-                event = ScriptEvent.A_SPELL_WAS_CAST,
-                cast = spell,
-            )
+            askTheSquareAbout(spell)
         }
 
     }
@@ -5292,7 +5391,7 @@ class ViewConeDebugViewModel(
     private fun readOut(whose: PartySlot, from: CastFrom) {
         if (from !is CastFrom.AScroll) return
         itemTypes?.let { types ->
-            _state.update { it.copy(game = it.game.castOutOf(whose, from.hand, types)) }
+            _state.update { it.copy(game = it.game.castOutOf(whose, from.hand, types, game.spells)) }
         }
     }
 
@@ -5346,11 +5445,7 @@ class ViewConeDebugViewModel(
         casting = viewModelScope.launch {
             showTheSparksOverTheParty(over = whom)
 
-            runTriggersAt(
-                at = _state.value.game.party.position,
-                event = ScriptEvent.A_SPELL_WAS_CAST,
-                cast = waiting.spell,
-            )
+            askTheSquareAbout(waiting.spell)
         }
     }
 
@@ -5382,12 +5477,11 @@ class ViewConeDebugViewModel(
 
         // A spell that settles on whoever is pointed at goes down a path of
         // its own: it starts running rather than doing something and ending.
-        if (waiting.spell.laidOn == null) {
+        val laidOn = game.spellRules.laidOn(waiting.spell)
+        if (laidOn == null) {
             settleItOn(waiting, whom, pointedAt)
             return
         }
-
-        val laidOn = waiting.spell.laidOn ?: return
 
         // Asked of the champion and not of the roll. A cure rolls its dice at
         // whoever it is pointed at, hurt or not, so there is nothing in the
@@ -5413,11 +5507,7 @@ class ViewConeDebugViewModel(
         casting = viewModelScope.launch {
             showTheSparksOverTheParty(over = whom)
 
-            runTriggersAt(
-                at = _state.value.game.party.position,
-                event = ScriptEvent.A_SPELL_WAS_CAST,
-                cast = waiting.spell,
-            )
+            askTheSquareAbout(waiting.spell)
         }
     }
 
@@ -5435,6 +5525,7 @@ class ViewConeDebugViewModel(
         is LaidOnAChampion.Lifts -> SpellMessages.liftedFrom(whom.name, spell.calledIt)
         LaidOnAChampion.Raises -> SpellMessages.raised(whom.name)
         LaidOnAChampion.Uncurses -> null
+        LaidOnAChampion.Dispels -> SpellMessages.dispelledFrom(whom.name)
     }
 
     /**
@@ -5459,6 +5550,9 @@ class ViewConeDebugViewModel(
             else SpellMessages.notDead(whom.name)
 
         LaidOnAChampion.Uncurses -> SpellMessages.nothingCursed(whom.name)
+
+        // never turned down
+        LaidOnAChampion.Dispels -> ""
     }
 
     /** A mending nobody was pointed at, which costs nothing and is not cast. */
@@ -6303,6 +6397,7 @@ class ViewConeDebugViewModel(
                 thrown = thrownShapes,
                 itemShapes = game.itemShapes,
                 fieldLayout = game.playField,
+                spells = game.spells,
                 preferences = _state.value.preferences,
             )
                 .render(
@@ -6634,6 +6729,8 @@ class ViewConeDebugViewModel(
         /** Played under a line that refuses something, or says it has ended. */
         private val WARNING = TrackIndex(79)
         private val UNDEAD_TURNED = TrackIndex(95)
+        private val EVERYONE_WOUNDED = TrackIndex(108)
+        private val PUSHED_BACK = TrackIndex(98)
         private val PUT_DOWN = TrackIndex(22)
 
         /** The blast a mindflayer throws, which is all there is to notice of it. */

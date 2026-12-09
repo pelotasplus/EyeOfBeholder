@@ -26,6 +26,7 @@ class PlayField(
     /** Where on [thrown] the splashes are. */
     private val itemShapes: ItemShapes = ItemShapes.EOB2,
     private val fieldLayout: PlayFieldLayout = PlayFieldLayout.EOB2,
+    private val spells: SpellList = SpellList.EOB2,
     private val preferences: Preferences = Preferences(),
 ) {
     private val pixels = MutableList(WIDTH * HEIGHT) { RGB(0, 0, 0, true) }
@@ -457,60 +458,76 @@ class PlayField(
     /**
      * The book, over the compass: a tab for each level of spell, the one open
      * framed as the interface is and the rest in duller colours; the spells
-     * ready on it, the picked one on dark red; and the way out and the two
-     * scroll buttons along the bottom, the scroll buttons greyed when there is
-     * nothing further down to scroll to.
+     * ready on it, the picked one on the layout's [SpellBookLayout.picked];
+     * and the way out along the bottom. Where the book has scroll buttons
+     * they sit beside the way out, greyed when there is nothing further down
+     * to scroll to; where it has none, the way out is a line of white words
+     * inside the list.
      */
     private fun drawBook(book: SpellBook, resting: Boolean) {
         val font = font ?: return
         val grids = decorations.palette ?: palette
-        val layout = SpellBookLayout
+        val layout = fieldLayout.book
+        val lineHeight = SpellBookLayout.LINE_HEIGHT
 
-        repeat(SpellBook.TABS) { tab ->
-            val left = layout.TAB_LEFT + tab * layout.TAB_WIDTH
+        layout.tabLabels.forEachIndexed { tab, label ->
+            val left = layout.tabLeft + tab * layout.tabWidth
             if (tab == book.at.page) {
-                drawBox(left, layout.TOP, layout.TAB_WIDTH, layout.TAB_HEIGHT)
+                drawBox(left, layout.top, layout.tabWidth, layout.tabHeight)
             } else {
                 drawBox(
-                    left, layout.TOP, layout.TAB_WIDTH, layout.TAB_HEIGHT,
+                    left, layout.top, layout.tabWidth, layout.tabHeight,
                     topRight = fieldLayout.tabEdgeLit, bottomLeft = fieldLayout.tabEdgeShaded, fill = fieldLayout.tabFill,
                 )
             }
-            write("${tab + 1}", font, left + layout.TAB_LABEL_LEFT, layout.TOP + layout.TAB_LABEL_TOP, GuiColour.BLACK.index)
+            write(label, font, left + layout.tabLabelLeft, layout.top + layout.tabLabelTop, GuiColour.BLACK.index)
         }
 
-        drawBox(layout.TAB_LEFT, layout.LIST_TOP, SpellBook.TABS * layout.TAB_WIDTH, layout.LIST_HEIGHT)
-        drawBox(layout.ABORT_LEFT, layout.ABORT_TOP, layout.ABORT_WIDTH, layout.BUTTON_HEIGHT)
-        drawBox(layout.UP_LEFT, layout.ABORT_TOP, layout.UP_WIDTH, layout.BUTTON_HEIGHT)
-        drawBox(layout.DOWN_LEFT, layout.ABORT_TOP, layout.DOWN_WIDTH, layout.BUTTON_HEIGHT)
-        drawScrollArrow(layout.UP_ARROW_LEFT, layout.ABORT_TOP + 1, down = false)
-        drawScrollArrow(layout.DOWN_ARROW_LEFT, layout.ABORT_TOP + 1, down = true)
+        drawBox(layout.tabLeft, layout.listTop, layout.tabs * layout.tabWidth, layout.listHeight)
+        if (layout.hasButtons) {
+            val buttonHeight = SpellBookLayout.BUTTON_HEIGHT
+            drawBox(layout.abortLeft, layout.abortTop, layout.abortWidth, layout.abortHeight)
+            drawBox(SpellBookLayout.UP_LEFT, layout.abortTop, SpellBookLayout.UP_WIDTH, buttonHeight)
+            drawBox(SpellBookLayout.DOWN_LEFT, layout.abortTop, SpellBookLayout.DOWN_WIDTH, buttonHeight)
+            drawScrollArrow(SpellBookLayout.UP_ARROW_LEFT, layout.abortTop + 1, down = false)
+            drawScrollArrow(SpellBookLayout.DOWN_ARROW_LEFT, layout.abortTop + 1, down = true)
+        }
 
         book.lines.forEachIndexed { line, spell ->
             spell ?: return@forEachIndexed
-            val name = CampSpellMessages.menuNameOf(spell, book.discipline)
-            val top = layout.LINE_TOP + line * layout.LINE_HEIGHT
+            val name = CampSpellMessages.menuNameOf(spell, spells)
+            val top = layout.lineTop + line * lineHeight
             if (line == book.at.line) {
-                fill(layout.LINE_LEFT, top, font.widthOf(name), layout.LINE_HEIGHT, GuiColour.DARK_RED.index)
+                fill(layout.lineLeft, top, font.widthOf(name), lineHeight, layout.picked.index)
             }
-            write(name, font, layout.LINE_LEFT, top, GuiColour.WHITE.index)
+            write(name, font, layout.lineLeft, top, GuiColour.WHITE.index)
         }
 
-        if (book.onAbort) {
-            fill(layout.ABORT_LEFT + 1, layout.ABORT_TOP + 1, layout.ABORT_WIDTH - 2, layout.BUTTON_HEIGHT - 2, GuiColour.DARK_RED.index)
+        val label = SpellBookLayout.ABORT_LABEL
+        if (layout.hasButtons) {
+            if (book.onAbort) {
+                fill(layout.abortLeft + 1, layout.abortTop + 1, layout.abortWidth - 2, layout.abortHeight - 2, layout.picked.index)
+            }
+            write(
+                label, font, layout.abortLabelLeft, layout.abortLabelTop,
+                if (book.onAbort) GuiColour.WHITE.index else GuiColour.BLACK.index,
+            )
+        } else {
+            if (book.onAbort) {
+                fill(layout.abortLabelLeft, layout.abortLabelTop, font.widthOf(label), lineHeight, layout.picked.index)
+            }
+            write(label, font, layout.abortLabelLeft, layout.abortLabelTop, GuiColour.WHITE.index)
         }
-        write(
-            layout.ABORT_LABEL, font, layout.ABORT_LABEL_LEFT, layout.ABORT_LABEL_TOP,
-            if (book.onAbort) GuiColour.WHITE.index else GuiColour.BLACK.index,
-        )
 
         if (resting) {
-            layout.GRID_TOPS.forEach { top ->
-                layout.GRID_LEFTS.forEach { left -> drawIcon(decorations.weaponSlotGrid(), grids, left, top) }
+            SpellBookLayout.GRID_TOPS.forEach { top ->
+                SpellBookLayout.GRID_LEFTS.forEach { left -> drawIcon(decorations.weaponSlotGrid(), grids, left, top) }
             }
         }
 
-        if (!book.canScroll) drawIcon(decorations.wideGrid(), grids, layout.UP_LEFT, layout.ABORT_TOP)
+        if (layout.hasButtons && !book.canScroll) {
+            drawIcon(decorations.wideGrid(), grids, SpellBookLayout.UP_LEFT, layout.abortTop)
+        }
     }
 
     /** One of the book's scroll arrows: a point, a widening head, and a stem. */

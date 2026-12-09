@@ -68,6 +68,13 @@ sealed interface HandUse {
      */
     data class OpenTheBook(val discipline: Discipline) : HandUse
 
+    /**
+     * Waved at whatever stands on the square ahead, which is pushed one square
+     * further on if the way is clear, and says "no effect" if not. It spends
+     * nothing.
+     */
+    data object PushBack : HandUse
+
     /** A wand with nothing left in it, which says so and does nothing. */
     data object NothingLeftInIt : HandUse
 

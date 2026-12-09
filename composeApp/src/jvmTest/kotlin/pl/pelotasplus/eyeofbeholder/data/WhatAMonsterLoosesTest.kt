@@ -278,7 +278,7 @@ class WhatAMonsterLoosesTest {
     fun `and takes hold of whoever fails the throw`() {
         val shot = blasting(everyDieAtItsLeast)
 
-        assertEquals(6, shot.blast?.held?.size, "it did not reach the whole party")
+        assertEquals(6, (shot.unflown as? TakingAShot.Unflown.MindBlast)?.held?.size, "it did not reach the whole party")
         assertEquals(6, shot.world.champions.count { it.paralysed })
     }
 
@@ -287,7 +287,7 @@ class WhatAMonsterLoosesTest {
     fun `and leaves alone whoever makes it`() {
         val shot = blasting(everyDieAtItsMost)
 
-        assertEquals(emptyList(), shot.blast?.held, "somebody was held who saved")
+        assertEquals(emptyList(), (shot.unflown as? TakingAShot.Unflown.MindBlast)?.held, "somebody was held who saved")
         assertTrue(shot.world.champions.none { it.paralysed })
     }
 

@@ -5,7 +5,6 @@ import pl.pelotasplus.eyeofbeholder.data.model.AFanOfFlame
 import pl.pelotasplus.eyeofbeholder.data.model.ALightningColumn
 import pl.pelotasplus.eyeofbeholder.data.model.AVortex
 import pl.pelotasplus.eyeofbeholder.data.model.Burst
-import pl.pelotasplus.eyeofbeholder.data.model.ConjuredBolt
 import pl.pelotasplus.eyeofbeholder.data.model.Cps
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
@@ -229,15 +228,7 @@ class ViewConeRepositoryImpl(
 
         // Only fetched when there is something to draw with it: nothing is in
         // the air on most frames, and the sheet is a whole screen of pixels.
-        // Only the ones actually in the air are cut: the sheet is a whole
-        // screen of pixels and nothing is flying on most frames.
-        val bolts = inFlight.filter { it.what == null }
-            .map { it.looksLike }
-            .distinct()
-            .associateWith { conjured ->
-                getThrownShapes()
-                    .cut(conjured.x, conjured.y, conjured.width, conjured.height)
-            }
+        val bolts = if (inFlight.any { it.what == null }) getThrownShapes() else null
         // The same sheet, on the same terms, for the things somebody threw:
         // an arrow and a dart are drawn from it rather than from their floor
         // icons when they are going away or coming back.
@@ -257,7 +248,6 @@ class ViewConeRepositoryImpl(
                     drawItemsAtRow(
                         relY, viewPort, items, fromTheBottomUp, smallIcons, largeIcons,
                         sublevel, playerX, playerY, direction, windows, wallAt,
-                        inFlight = inFlight, bolts = bolts, bursting = bursting,
                     )
                     drawMonstersAtRow(
                         relY, viewPort, monsters, monsterSheets, sublevel,
@@ -424,10 +414,9 @@ class ViewConeRepositoryImpl(
         // a bolt invisible for exactly the square that matters most.
         inFlight.filter { it.what == null && it.at.x == playerX && it.at.y == playerY }
             .forEach { flying ->
-                val bolt = bolts[flying.looksLike] ?: return@forEach
                 val (over, shrunk) = seenOver(flying, direction, ViewSquare.THE_PARTYS_OWN, ScaleSteps(0))
                     ?: return@forEach
-                viewPort.drawInFlight(bolt, ViewSquare.THE_PARTYS_OWN, shrunk, over = over, mirrored = flying.onTheRightOfItsWay)
+                drawBolt(viewPort, bolts ?: return@forEach, flying, ViewSquare.THE_PARTYS_OWN, over, shrunk)
             }
 
         // A burst on the party's own square is not on any of the squares they
@@ -586,9 +575,6 @@ class ViewConeRepositoryImpl(
         direction: Direction,
         windows: List<ViewWindow>,
         wallAt: (Location, WallSide) -> Maz.WallType,
-        inFlight: List<Projectile>,
-        bolts: Map<ConjuredBolt, Cps.ItemIcon>,
-        bursting: List<Burst>,
     ) {
         val dim = when (relativeY) {
             -3 -> 0
@@ -657,7 +643,7 @@ class ViewConeRepositoryImpl(
         windows: List<ViewWindow>,
         wallAt: (Location, WallSide) -> Maz.WallType,
         inFlight: List<Projectile>,
-        bolts: Map<ConjuredBolt, Cps.ItemIcon>,
+        bolts: Cps?,
         bursting: List<Burst>,
     ) {
         val dim = when (relativeY) {
@@ -687,11 +673,10 @@ class ViewConeRepositoryImpl(
                         it.at.x == playerX + dx &&
                         it.at.y == playerY + dy
                 }.forEach { flying ->
-                    val bolt = bolts[flying.looksLike] ?: return@forEach
                     val (over, shrunk) = seenOver(flying, direction, block.square, ScaleSteps(NEAREST_DIM - dim))
                         ?: return@forEach
 
-                    viewPort.drawInFlight(bolt, block.square, shrunk, over = over, mirrored = flying.onTheRightOfItsWay)
+                    drawBolt(viewPort, bolts ?: return@forEach, flying, block.square, over, shrunk)
                 }
 
                 drawWhatIsInTheAir(
@@ -824,6 +809,30 @@ class ViewConeRepositoryImpl(
         if (corner == ViewPlace.MIDDLE) return ViewPlace.MIDDLE to rowSize
         val shrunk = InFlightSight.shrunkBy(square, corner) ?: return null
         return (if (flying.downTheMiddle) ViewPlace.MIDDLE else corner) to shrunk
+    }
+
+    /**
+     * A conjured bolt, cut at the size it is seen at where the sheet keeps
+     * smaller copies, and shrunk and faded here where it does not.
+     */
+    private fun drawBolt(
+        viewPort: ViewPort,
+        sheet: Cps,
+        flying: Projectile,
+        square: ViewSquare,
+        over: ViewPlace,
+        steps: ScaleSteps,
+    ) {
+        val cut = itemShapes.locate(flying.looksLike, smaller = steps.value)
+        viewPort.drawInFlight(
+            sheet.cut(cut.x, cut.y, cut.w, cut.h),
+            square,
+            scaleSteps = itemShapes.stillToShrink(flying.looksLike, steps),
+            over = over,
+            mirrored = flying.onTheRightOfItsWay,
+            fadeSteps = itemShapes.fadeFor(steps),
+            evenColumnsOnly = itemShapes.preScaled,
+        )
     }
 
     /** A thing in the air: the picture of it, and which way round it goes. */

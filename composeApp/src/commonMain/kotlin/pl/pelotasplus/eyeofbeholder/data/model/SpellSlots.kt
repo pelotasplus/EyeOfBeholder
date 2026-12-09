@@ -13,25 +13,16 @@ enum class Discipline {
      * The spell a number on this discipline's list names, or none.
      *
      * Each discipline numbers its own spells from one, and the cleric's list
-     * follows the mage's in the one table every spell is kept in — so a
-     * cleric's first spell is the table's [CLERICS_START]th.
+     * follows the mage's in the one run every spell is kept in.
      */
-    fun spellNumbered(onTheList: Int): Spell? = when (this) {
-        MAGE -> Spell.of(onTheList)
-        CLERIC -> Spell.of(CLERICS_START + onTheList)
-    }
+    fun spellNumbered(onTheList: Int, list: SpellList = SpellList.EOB2): Spell? = list.spellNumbered(this, onTheList)
 
-    /** And the other way: where [spell] stands on this discipline's list. */
-    fun numberOf(spell: Spell): Int = when (this) {
-        MAGE -> spell.asWritten
-        CLERIC -> spell.asWritten - CLERICS_START
-    }
+    /** And the other way: where [spell] stands on this discipline's list, or nought for one not on it. */
+    fun numberOf(spell: Spell, list: SpellList = SpellList.EOB2): Int = list.numberOf(spell, this) ?: 0
 
     companion object {
-        private const val CLERICS_START = 33
-
         /** Whose list [spell] is on. The mage's level table runs a few entries past its own spells, so a level there proves nothing. */
-        fun of(spell: Spell): Discipline = if (spell.asWritten > CLERICS_START) CLERIC else MAGE
+        fun of(spell: Spell, list: SpellList = SpellList.EOB2): Discipline = list.disciplineOf(spell) ?: MAGE
     }
 }
 

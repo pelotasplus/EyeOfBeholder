@@ -29,6 +29,7 @@ class Wounds(
     private val dice: Dice = Dice.random,
     // Where a slain monster's belongings land.
     private val level: Int = 0,
+    private val rules: MonsterRules = MonsterRules.EOB2,
 ) {
     data class Dealt(val world: GameState, val came: CameTo)
 
@@ -53,13 +54,13 @@ class Wounds(
 
         // Stone is not fought: whatever lands on it breaks it.
         if (target.stone) {
-            return Dealt(roused.monsterShattered(target.index).paidForAndSearched(target, kinds, level, dice), CameTo.LANDED)
+            return Dealt(roused.monsterShattered(target.index).paidForAndSearched(target, kinds, level, dice, rules), CameTo.LANDED)
         }
 
         val kind = kinds.firstOrNull { it.id == target.type.value }
         if (kind != null && !kind.immunities.canBeHitBy(0)) return Dealt(roused, CameTo.CAME_TO_NOTHING)
 
-        val needed = champion.needsToHit(kind?.armorClass ?: 0) -
+        val needed = champion.needsToHit(kind?.armorClass ?: 0, rules) -
             (champion.abilities.strengthToHitBonus + world.running.helpStriking(whose))
         if (dice.roll(1, 20, 0).coerceIn(1, 20) < needed) return Dealt(roused, CameTo.CAME_TO_NOTHING)
 
@@ -109,7 +110,7 @@ class Wounds(
         val after = world.monsterHurt(target.index, dealt, kinds, null, dice)
         val left = after.monsters.firstOrNull { it.index == target.index }
         val killed = left == null || left.type != target.type
-        return if (killed) after.paidForAndSearched(target, kinds, level, dice) else after
+        return if (killed) after.paidForAndSearched(target, kinds, level, dice, rules) else after
     }
 
     private companion object {

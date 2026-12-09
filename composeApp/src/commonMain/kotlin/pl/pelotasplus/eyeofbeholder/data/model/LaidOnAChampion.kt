@@ -57,6 +57,15 @@ sealed interface LaidOnAChampion {
         override fun wouldHelp(whom: Champion, world: GameState) =
             whom.deadForGood && whom.race != Race.ELF
     }
+
+    /**
+     * Every spell running on [whom] ended — see [GameState.spellsDispelledOn].
+     * It is never turned down: somebody with nothing on them is dispelled of
+     * nothing, and told so all the same.
+     */
+    data object Dispels : LaidOnAChampion {
+        override fun wouldHelp(whom: Champion, world: GameState) = true
+    }
 }
 
 /**

@@ -85,7 +85,6 @@ data class SpellBook(
     }
 
     companion object {
-        const val TABS = 6
         const val LINES = 6
 
         /** The line under the list, which is the way out. */
@@ -141,13 +140,35 @@ fun Champion.withBook(book: SpellBook): Champion = when (book.discipline) {
 }
 
 /**
- * Where the book's parts are on the screen, over the compass. Every number
- * here is transcribed: the tabs along the top, the list under them a line of
- * the small font apiece, and the way out and the two scroll buttons along
- * the bottom.
+ * Where the book's parts are on the screen, over the compass, in one game.
+ * Every number here is transcribed: the tabs along the top, the list under
+ * them a line of the small font apiece, and the way out along the bottom —
+ * a button beside two scroll buttons in the second game, a line of words
+ * under the list in the first, which has no scrolling.
+ *
+ * @property top the top of the row of tabs
+ * @property picked what the picked line is set on
  */
-object SpellBookLayout {
-
+class SpellBookLayout(
+    val tabLabels: List<String>,
+    val top: Int,
+    val tabLeft: Int,
+    val tabWidth: Int,
+    val tabHeight: Int,
+    val tabLabelLeft: Int,
+    val tabLabelTop: Int,
+    val listHeight: Int,
+    val lineLeft: Int,
+    val lineTop: Int,
+    val abortLeft: Int,
+    val abortTop: Int,
+    val abortWidth: Int,
+    val abortHeight: Int,
+    val abortLabelLeft: Int,
+    val abortLabelTop: Int,
+    val hasButtons: Boolean,
+    val picked: GuiColour,
+) {
     sealed interface Part {
         data class Tab(val page: Int) : Part
         data class Line(val line: Int) : Part
@@ -156,58 +177,89 @@ object SpellBookLayout {
         data object Scroll : Part
     }
 
-    const val LEFT = 64
-    const val TOP = 121
-    const val WIDTH = 112
-    const val HEIGHT = 56
-
-    const val TAB_LEFT = 68
-    const val TAB_WIDTH = 18
-    const val TAB_HEIGHT = 9
-    const val TAB_LABEL_LEFT = 7
-    const val TAB_LABEL_TOP = 2
-
-    const val LIST_TOP = TOP + TAB_HEIGHT
-    const val LIST_HEIGHT = 47
-    const val LINE_LEFT = 71
-    const val LINE_TOP = 132
-    const val LINE_HEIGHT = 6
-
-    const val ABORT_LEFT = 68
-    const val ABORT_TOP = 168
-    const val ABORT_WIDTH = 78
-    const val BUTTON_HEIGHT = 9
-    const val ABORT_LABEL_LEFT = 74
-    const val ABORT_LABEL_TOP = 170
-    const val ABORT_LABEL = "ABORT SPELL"
-
-    /** The two scroll buttons, side by side, and where each one's arrow sits. */
-    const val UP_LEFT = 146
-    const val UP_WIDTH = 14
-    const val DOWN_LEFT = 160
-    const val DOWN_WIDTH = 16
-    const val UP_ARROW_LEFT = 150
-    const val DOWN_ARROW_LEFT = 165
-
-    /** Where the twelve pieces of the resting grid go: four across, three down. */
-    val GRID_LEFTS = listOf(68, 98, 128, 144)
-    val GRID_TOPS = listOf(130, 146, 152)
-
-    /** How long a book rests after each casting. */
-    val RESTS_FOR = Ticks(72)
+    val tabs: Int get() = tabLabels.size
+    val listTop: Int get() = top + tabHeight
 
     fun partAt(x: Int, y: Int): Part? {
-        val right = TAB_LEFT + SpellBook.TABS * TAB_WIDTH
+        val right = tabLeft + tabs * tabWidth
         return when {
-            x !in TAB_LEFT until right -> null
-            y in TOP until TOP + TAB_HEIGHT -> Part.Tab((x - TAB_LEFT) / TAB_WIDTH)
-            y in LINE_TOP until LINE_TOP + SpellBook.LINES * LINE_HEIGHT -> Part.Line((y - LINE_TOP) / LINE_HEIGHT)
-            y !in ABORT_TOP until ABORT_TOP + BUTTON_HEIGHT -> null
-            x < UP_LEFT -> Part.Abort
+            x !in tabLeft until right -> null
+            y in top until top + tabHeight -> Part.Tab((x - tabLeft) / tabWidth)
+            y in lineTop until lineTop + SpellBook.LINES * LINE_HEIGHT -> Part.Line((y - lineTop) / LINE_HEIGHT)
+            y !in abortTop until abortTop + abortHeight -> null
+            !hasButtons || x < UP_LEFT -> Part.Abort
             else -> Part.Scroll
         }
     }
 
-    /** Whether [x],[y] is anywhere on the open book, which keeps the click from reaching the compass. */
-    fun covers(x: Int, y: Int) = x in LEFT until LEFT + WIDTH && y in TOP until TOP + HEIGHT
+    companion object {
+        const val LEFT = 64
+        const val TOP = 121
+        const val WIDTH = 112
+        const val HEIGHT = 56
+
+        const val LINE_HEIGHT = 6
+        const val BUTTON_HEIGHT = 9
+        const val ABORT_LABEL = "ABORT SPELL"
+
+        /** The second game's two scroll buttons, side by side, and where each one's arrow sits. */
+        const val UP_LEFT = 146
+        const val UP_WIDTH = 14
+        const val DOWN_LEFT = 160
+        const val DOWN_WIDTH = 16
+        const val UP_ARROW_LEFT = 150
+        const val DOWN_ARROW_LEFT = 165
+
+        /** Where the twelve pieces of the resting grid go: four across, three down. */
+        val GRID_LEFTS = listOf(68, 98, 128, 144)
+        val GRID_TOPS = listOf(130, 146, 152)
+
+        /** How long a book rests after each casting. */
+        val RESTS_FOR = Ticks(72)
+
+        /** Whether [x],[y] is anywhere on the open book, which keeps the click from reaching the compass. */
+        fun covers(x: Int, y: Int) = x in LEFT until LEFT + WIDTH && y in TOP until TOP + HEIGHT
+
+        val EOB1 = SpellBookLayout(
+            tabLabels = listOf("1ST", "2ND", "3RD", "4TH", "5TH"),
+            top = 122,
+            tabLeft = 71,
+            tabWidth = 21,
+            tabHeight = 9,
+            tabLabelLeft = 2,
+            tabLabelTop = 1,
+            listHeight = 44,
+            lineLeft = 73,
+            lineTop = 132,
+            abortLeft = 75,
+            abortTop = 168,
+            abortWidth = 97,
+            abortHeight = 6,
+            abortLabelLeft = 73,
+            abortLabelTop = 168,
+            hasButtons = false,
+            picked = GuiColour.DARK_BLUE,
+        )
+
+        val EOB2 = SpellBookLayout(
+            tabLabels = (1..6).map { "$it" },
+            top = 121,
+            tabLeft = 68,
+            tabWidth = 18,
+            tabHeight = 9,
+            tabLabelLeft = 7,
+            tabLabelTop = 2,
+            listHeight = 47,
+            lineLeft = 71,
+            lineTop = 132,
+            abortLeft = 68,
+            abortTop = 168,
+            abortWidth = 78,
+            abortHeight = BUTTON_HEIGHT,
+            abortLabelLeft = 74,
+            abortLabelTop = 170,
+            hasButtons = true,
+            picked = GuiColour.DARK_RED,
+        )
+    }
 }

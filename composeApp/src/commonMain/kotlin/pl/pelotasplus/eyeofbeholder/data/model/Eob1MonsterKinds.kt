@@ -33,8 +33,11 @@ import pl.pelotasplus.eyeofbeholder.data.ByteReader
  * - hit points are the level in eights, or one four under a level;
  * - the capability that halves a blade is the second game's immunity of
  *   that name;
- * - only a kind with the capability to shoot counts its ranged attacks, and
- *   what each kind shoots is not written yet, so none has a weapon.
+ * - only a kind with the capability to shoot counts its ranged attacks;
+ * - what each kind shoots is not in the table at all but decided by kind, and
+ *   is written as the second game's weapon numbers: a flight number from the
+ *   first game's own flight table, a negative item number to throw a copy of,
+ *   or one of [TakingAShot]'s attacks that fly nothing.
  */
 object Eob1MonsterKinds {
 
@@ -58,6 +61,8 @@ object Eob1MonsterKinds {
         val evade = reader.readU8()
 
         val underALevel = level == UNDER_ONE_HIT_DIE
+        val shooting = caps and SHOOTS != 0
+        val weapons = if (shooting) WEAPONS[id].orEmpty() else emptyList()
         return MonsterProperty(
             id = id,
             armorClass = armorClass,
@@ -75,15 +80,35 @@ object Eob1MonsterKinds {
             size = size,
             sound1 = sound1,
             sound2 = sound2,
-            numRemoteAttacks = if (caps and SHOOTS != 0) shots else 0,
+            numRemoteAttacks = if (shooting) shots else 0,
             remoteWeaponChangeMode = null,
-            numRemoteWeapons = null,
-            remoteWeapons = emptyList(),
+            numRemoteWeapons = weapons.size,
+            remoteWeapons = weapons,
             tuResist = tuResist,
             dmgModifierEvade = evade,
             decorations = emptyList(),
+            remoteWeaponChoice = CHOICES[id] ?: RemoteWeaponChoice.AsTheKindChanges,
         )
     }
+
+    /*
+     * By kind, and data: nothing works them out. The mage's list is read at
+     * its shots left, eight down to one, so it casts from the end: an ice
+     * storm, a lightning bolt, two fireballs, then four missiles.
+     */
+    private val WEAPONS: Map<Int, List<Int>> = mapOf(
+        4 to listOf(9),
+        14 to listOf(0, 0, 0, 0, 0, 2, 2, 5, 6, 0),
+        15 to listOf(-60),
+        16 to listOf(0),
+        17 to listOf(TakingAShot.MIND_BLAST),
+        21 to listOf(2, 10, 11, TakingAShot.WOUNDS_ON_EVERYONE),
+    )
+
+    private val CHOICES: Map<Int, RemoteWeaponChoice> = mapOf(
+        14 to RemoteWeaponChoice.ByShotsLeft,
+        21 to RemoteWeaponChoice.AtRandom,
+    )
 
     private const val KINDS = 22
     private const val BLOWS = 3

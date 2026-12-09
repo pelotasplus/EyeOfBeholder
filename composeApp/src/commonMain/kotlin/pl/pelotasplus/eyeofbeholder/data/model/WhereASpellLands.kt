@@ -51,7 +51,7 @@ class WhereASpellLands(
         MonsterSpell.MONSTER_FIREBALL -> dragonsFire(world)
         MonsterSpell.MONSTER_LESSER_FIREBALL -> everybodyTakes(world, A_LESSER_FIREBALL)
 
-        MonsterSpell.FIREBALL -> everybodyTakes(world, A_DIE_OF_SIX, times = castAt)
+        MonsterSpell.FIREBALL, MonsterSpell.ICE_STORM -> everybodyTakes(world, A_DIE_OF_SIX, times = castAt)
 
         // The two that pick somebody out. A missile is the one thing in the
         // game there is no throwing off at all.
@@ -60,6 +60,10 @@ class WhereASpellLands(
 
         MonsterSpell.MAGIC_MISSILE ->
             oneOfThemTakes(world, from, A_MISSILE, times = missiles, against = null, stoppedBy = Spell::stopsAMagicMissile)
+
+        // Flat: how deep the floor is changes nothing.
+        MonsterSpell.A_FLAT_LIGHTNING ->
+            oneOfThemTakes(world, from, A_FLAT_TWELVE, times = 1, against = SavingThrow.A_SPELL)
 
         else -> Landed(world)
     }
@@ -294,6 +298,8 @@ class WhereASpellLands(
 
         /** And what one magic missile is worth, before it is counted out. */
         val A_MISSILE = DamageDice(times = 1, pips = 4, base = 1)
+
+        val A_FLAT_TWELVE = DamageDice(times = 0, pips = 0, base = 12)
 
         /** The last of the four in front, and the only one carried past. */
         const val FRONT_OF_THE_FOUR = 2

@@ -60,6 +60,9 @@ data class ThrownSpell(
      */
     val spreads: Boolean = false,
 
+    /** Whether it is rolled to hit, as a thrown weapon is — see [Projectile.Harm.aimed]. */
+    val aimed: Boolean = false,
+
     /**
      * The hold it lays rather than the harm it does, for the two spells that
      * stop a creature instead of hurting it.
@@ -94,6 +97,7 @@ data class ThrownSpell(
         everybody = takesTheWholeSquare,
         carriesOn = carriesOn,
         spreads = spreads,
+        aimed = aimed,
         holds = holds,
         thrownOff = thrownOff,
         aMadeThrowIsWorth = aMadeThrowIsWorth,

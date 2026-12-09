@@ -1360,7 +1360,7 @@ class LevelScriptRunner(
                 at = token.location,
                 place = place,
                 going = Direction.entries[token.dir % Direction.entries.size],
-                squaresLeft = Projectile.UNTIL_IT_HITS,
+                squaresLeft = game.spells.flights[token.itemId]?.reach ?: Projectile.UNTIL_IT_HITS,
                 thrownBy = Projectile.Thrower.TheLevel,
                 harm = looseningOf(token) ?: Projectile.Harm.ofABurst(strengthOfATrap),
             )
@@ -1392,7 +1392,7 @@ class LevelScriptRunner(
      * written yet have nothing better to say than that they went off.
      */
     private fun looseningOf(token: Launcher.MagicObject): Projectile.Harm? =
-        ConjuredObject.of(token.itemId)?.casts?.throws?.dealtBy(strengthOfATrap)
+        game.spells.flights[token.itemId]?.spell?.throws?.dealtBy(strengthOfATrap)
 
     /**
      * A door the script works, set going and then left to it.

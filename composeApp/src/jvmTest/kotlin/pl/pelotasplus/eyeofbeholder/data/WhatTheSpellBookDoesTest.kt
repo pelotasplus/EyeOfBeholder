@@ -204,12 +204,26 @@ class WhatTheSpellBookDoesTest {
 
     @Test
     fun `the parts of the book are where they are drawn`() {
-        assertEquals(SpellBookLayout.Part.Tab(0), SpellBookLayout.partAt(70, 125))
-        assertEquals(SpellBookLayout.Part.Tab(5), SpellBookLayout.partAt(175, 125))
-        assertEquals(SpellBookLayout.Part.Line(0), SpellBookLayout.partAt(80, 132))
-        assertEquals(SpellBookLayout.Part.Line(5), SpellBookLayout.partAt(80, 167))
-        assertEquals(SpellBookLayout.Part.Abort, SpellBookLayout.partAt(100, 170))
-        assertEquals(SpellBookLayout.Part.Scroll, SpellBookLayout.partAt(150, 170))
-        assertEquals(SpellBookLayout.Part.Scroll, SpellBookLayout.partAt(165, 170))
+        val book = SpellBookLayout.EOB2
+        assertEquals(SpellBookLayout.Part.Tab(0), book.partAt(70, 125))
+        assertEquals(SpellBookLayout.Part.Tab(5), book.partAt(175, 125))
+        assertEquals(SpellBookLayout.Part.Line(0), book.partAt(80, 132))
+        assertEquals(SpellBookLayout.Part.Line(5), book.partAt(80, 167))
+        assertEquals(SpellBookLayout.Part.Abort, book.partAt(100, 170))
+        assertEquals(SpellBookLayout.Part.Scroll, book.partAt(150, 170))
+        assertEquals(SpellBookLayout.Part.Scroll, book.partAt(165, 170))
+    }
+
+    @Test
+    fun `the first game's book has five tabs and no scroll buttons`() {
+        val book = SpellBookLayout.EOB1
+        assertEquals(SpellBookLayout.Part.Tab(0), book.partAt(72, 125))
+        assertEquals(SpellBookLayout.Part.Tab(4), book.partAt(170, 125))
+        assertEquals(null, book.partAt(68, 125))
+        assertEquals(SpellBookLayout.Part.Line(0), book.partAt(80, 133))
+        assertEquals(SpellBookLayout.Part.Line(5), book.partAt(80, 163))
+        assertEquals(SpellBookLayout.Part.Abort, book.partAt(100, 170))
+        assertEquals(SpellBookLayout.Part.Abort, book.partAt(165, 170))
+        assertEquals(null, book.partAt(100, 175))
     }
 }

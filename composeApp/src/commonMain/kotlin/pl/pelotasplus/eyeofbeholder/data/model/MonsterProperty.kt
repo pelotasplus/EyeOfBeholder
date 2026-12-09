@@ -63,8 +63,12 @@ data class MonsterProperty(
     val tuResist: Int, // turn undead resist
     val dmgModifierEvade: Int,
     val decorations: List<MonsterDecorationSetId>,
+    val remoteWeaponChoice: RemoteWeaponChoice = RemoteWeaponChoice.AsTheKindChanges,
 ) {
     val isUndead: Boolean get() = typeFlags and TYPE_UNDEAD != 0
+
+    /** Of a kind either hold takes, a person's or a monster's. */
+    val isOfAHoldableKind: Boolean get() = typeFlags and HOLDABLE_KINDS != 0
 
     /**
      * Bigger than a champion, which is what says which of a weapon's two sets
@@ -186,6 +190,7 @@ data class MonsterProperty(
 
     private companion object {
         const val TYPE_UNDEAD = 0x04
+        private const val HOLDABLE_KINDS = 0x03
         const val LARGE = 0x01
         const val CHANGES_RATHER_THAN_DYING = 0x04
         const val POISONS = 0x10
@@ -222,4 +227,16 @@ fun List<MonsterInstance>.inSight(
     return filter { monster ->
         monster.struck || kinds.firstOrNull { it.id == monster.type.value }?.unseen != true
     }
+}
+
+/** Which of its [MonsterProperty.remoteWeapons] a kind reaches for when it shoots. */
+sealed interface RemoteWeaponChoice {
+    /** As the kind's own change mode says: in turn, at random, or always the first. */
+    data object AsTheKindChanges : RemoteWeaponChoice
+
+    /** One of them, any. */
+    data object AtRandom : RemoteWeaponChoice
+
+    /** The one at the place its shots left count, read before this shot is spent. */
+    data object ByShotsLeft : RemoteWeaponChoice
 }

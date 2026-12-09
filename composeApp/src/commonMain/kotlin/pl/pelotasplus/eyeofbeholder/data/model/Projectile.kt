@@ -162,11 +162,12 @@ data class Projectile(
         get() = if (squaresLeft == UNTIL_IT_HITS) UNTIL_IT_HITS else squaresLeft - 1
 
     /**
-     * Whether [squaresLeft] counts half squares, which a spell's does: it is
-     * worn down by every step, across a square as well as onto the next, so a
-     * spell of six goes three squares where a thrown thing of six goes six.
+     * Whether [squaresLeft] counts half squares, which anything conjured's
+     * does, a trap's as much as a caster's: it is worn down by every step,
+     * across a square as well as onto the next, so a spell of six goes three
+     * squares where a thrown thing of six goes six.
      */
-    val countsHalfSquares: Boolean get() = spell != null
+    val countsHalfSquares: Boolean get() = what == null
 
     /**
      * Whether it has nothing left in it. A spell takes one more step on an
@@ -260,6 +261,13 @@ data class Projectile(
          * that comes down on an empty square spreads nothing.
          */
         val spreads: Boolean = false,
+
+        /**
+         * Whether a spell is rolled to hit, as a thrown weapon is, by whoever
+         * cast it. Nearly every spell lands on whatever it reaches; one that
+         * misses flies on past it.
+         */
+        val aimed: Boolean = false,
 
         /**
          * The hold it lays on what it finds, where it holds rather than hurts.

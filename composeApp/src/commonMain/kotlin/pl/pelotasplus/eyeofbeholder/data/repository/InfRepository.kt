@@ -312,11 +312,6 @@ class InfRepositoryImpl(
         val decorations = readDecorations(reader, EOB1_NAME_LENGTH)
         val scripted = Eob1Script.read(bytes, scriptStart = reader.offset)
 
-        val spawned = scripted.script.map { it.token }.filterIsInstance<CreateMonster>().map { it.type }
-        val types = (monsterInstances.map { it.type } + spawned).distinct()
-        types.map { Eob1MonsterKinds.all[it.value] }.filter { it.numRemoteAttacks > 0 }.forEach { kind ->
-            Logger.w(TAG) { "$name: monster type ${kind.id} shoots, which is not written yet" }
-        }
         if (timerMode and EOB1_EVERY_SO_MANY_TICKS != 0 && timerTicks != 0) {
             Logger.w(TAG) { "$name calls its square at 0x0 every $timerTicks ticks, and a level's own timer is not written yet" }
         }

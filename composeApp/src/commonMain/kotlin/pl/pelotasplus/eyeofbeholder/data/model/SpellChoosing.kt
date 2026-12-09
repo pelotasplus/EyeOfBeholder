@@ -22,6 +22,7 @@ data class SpellChoosing(
     val learned: Map<Spell, Int>,
     val page: Int = 0,
     val line: Int = 0,
+    val list: SpellList = SpellList.EOB2,
 ) {
     val onThisPage: List<Spell> get() = offered[page]
 
@@ -69,7 +70,9 @@ data class SpellChoosing(
      */
     fun chosenPages(): SpellPages {
         val slots = MutableList<SpellSlot>(SpellPages.PAGES * SpellPages.PER_PAGE) { SpellSlot.Empty }
-        if (discipline == Discipline.CLERIC) slots[0] = SpellSlot.Ready(Spell.TURN_UNDEAD)
+        if (discipline == Discipline.CLERIC && list.indexOf(Spell.TURN_UNDEAD) != null) {
+            slots[0] = SpellSlot.Ready(Spell.TURN_UNDEAD)
+        }
 
         fun putOn(page: Int, slot: SpellSlot) {
             val first = (page * SpellPages.PER_PAGE until (page + 1) * SpellPages.PER_PAGE)
@@ -77,8 +80,8 @@ data class SpellChoosing(
             slots[first] = slot
         }
 
-        (offered.flatten() + chosen.keys).distinct().sortedBy { discipline.numberOf(it) }.forEach { spell ->
-            val page = SpellCapacity.pageOf(spell, discipline) ?: return@forEach
+        (offered.flatten() + chosen.keys).distinct().sortedBy { discipline.numberOf(it, list) }.forEach { spell ->
+            val page = SpellCapacity.pageOf(spell, discipline, list) ?: return@forEach
             val count = countOf(spell)
             val stillLearned = minOf(count, learned[spell] ?: 0)
 
@@ -94,10 +97,7 @@ data class SpellChoosing(
         get() = chosen.any { (spell, count) -> count > (learned[spell] ?: 0) }
 
     companion object {
-        /** The pages a menu shows, of the eight kept: one a level, up to the sixth. */
-        const val PAGES_SHOWN = 6
-
-        /** And the lines a page has room for. */
+        /** The lines a page has room for. */
         const val LINES = 10
 
         /**
@@ -112,18 +112,18 @@ data class SpellChoosing(
             whose: PartySlot,
             discipline: Discipline,
             wearingWizardry: Boolean = false,
+            list: SpellList = SpellList.EOB2,
         ): SpellChoosing {
-            val places = SpellCapacity.of(champion, discipline, wearingWizardry)
-            val listed = Spell.entries
-                .filter { SpellCapacity.mayChoose(champion, discipline, it) }
+            val places = SpellCapacity.of(champion, discipline, wearingWizardry, list)
+            val listed = list.of(discipline)
+                .filter { SpellCapacity.mayChoose(champion, discipline, it, list) }
                 .filter { spell ->
                     discipline == Discipline.MAGE ||
-                        SpellCapacity.pageOf(spell, discipline)?.let { places[it] > 0 } == true
+                        SpellCapacity.pageOf(spell, discipline, list)?.let { places[it] > 0 } == true
                 }
-                .sortedBy { discipline.numberOf(it) }
 
             val offered = List(SpellPages.PAGES) { page ->
-                listed.filter { SpellCapacity.pageOf(it, discipline) == page }.take(LINES)
+                listed.filter { SpellCapacity.pageOf(it, discipline, list) == page }.take(LINES)
             }
 
             val held = champion.spellsOf(discipline).slots
@@ -131,7 +131,7 @@ data class SpellChoosing(
             val learned = held.mapNotNull { (it as? SpellSlot.Ready)?.spell?.takeIf { s -> s.choosable(discipline) } }
                 .groupingBy { it }.eachCount()
 
-            return SpellChoosing(whose, discipline, places, offered, chosen, learned)
+            return SpellChoosing(whose, discipline, places, offered, chosen, learned, list = list)
         }
 
         private fun SpellSlot.choosable(discipline: Discipline): Spell? = when (this) {

@@ -51,6 +51,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace.SOUTH_WEST
  * @property cullsWhenFull whether a floor with no slot free after its step
  *   script runs kills the first monster more than three squares off, paid
  *   for and searched as if the party had.
+ * @property shotReadiness how long a monster that may shoot waits between shots.
  */
 data class MonsterRules(
     val recoloursBySlot: Boolean,
@@ -69,6 +70,7 @@ data class MonsterRules(
     val spawnShares: Boolean,
     val spawnEvicts: Boolean,
     val cullsWhenFull: Boolean,
+    val shotReadiness: ShotReadiness,
 ) {
     /**
      * The global flags a level reads about one kind's waiting camp: [killed]
@@ -76,6 +78,26 @@ data class MonsterRules(
      * them.
      */
     data class PeacefulCamp(val killed: FlagBit, val turned: FlagBit)
+
+    /** When a monster that may shoot is ready to, counted in its chances. */
+    sealed interface ShotReadiness {
+        /** The wait a monster starts with as it is placed. */
+        fun firstWait(dice: Dice): Int
+
+        fun ready(waited: Int, dice: Dice): Boolean
+
+        /** A die of three raced against how long it has waited. */
+        data object RaceAD3 : ShotReadiness {
+            override fun firstWait(dice: Dice) = dice.roll(1, 3, 0)
+            override fun ready(waited: Int, dice: Dice) = dice.roll(1, 3, 0) <= waited
+        }
+
+        /** Every so many chances and no sooner; a monster just placed is ready at once. */
+        data class EveryNth(val waits: Int) : ShotReadiness {
+            override fun firstWait(dice: Dice) = waits
+            override fun ready(waited: Int, dice: Dice) = waited >= waits
+        }
+    }
 
     /** What [weapon]'s enchantment adds to the roll to hit. */
     fun aimGivenBy(weapon: Item?): Int =
@@ -107,6 +129,7 @@ data class MonsterRules(
             spawnShares = false,
             spawnEvicts = false,
             cullsWhenFull = true,
+            shotReadiness = ShotReadiness.EveryNth(waits = 5),
         )
         val EOB2 = MonsterRules(
             recoloursBySlot = true,
@@ -130,6 +153,7 @@ data class MonsterRules(
             spawnShares = true,
             spawnEvicts = true,
             cullsWhenFull = false,
+            shotReadiness = ShotReadiness.RaceAD3,
         )
 
         /**

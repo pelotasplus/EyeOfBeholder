@@ -96,17 +96,11 @@ private const val LETTER_OF_MARQUE = 35
 private const val SHORT_SWORD = 5
 private const val AXE = 36
 
-/**
- * The spells a new mage's book holds, the first game's 0x26C: its third,
- * fourth, sixth, seventh and tenth.
- */
-private val NEW_MAGES_BOOK = setOf(
-    Spell.DETECT_MAGIC,
-    Spell.MAGIC_MISSILE,
-    Spell.SHIELD,
-    Spell.SHOCKING_GRASP,
-    Spell.MELFS_ACID_ARROW,
-)
+/** The spells a new mage's book holds: the first game's 0x26C, the lowest bit the list's first spell. */
+private val NEW_MAGES_BOOK: Set<Spell> = (0 until Int.SIZE_BITS)
+    .filter { 0x26C and (1 shl it) != 0 }
+    .mapNotNull { SpellList.EOB1.of(it + 1) }
+    .toSet()
 
 /*
  * The tables below are data, one row per class in CharacterClass order. A

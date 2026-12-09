@@ -9,7 +9,10 @@ package pl.pelotasplus.eyeofbeholder.data.model
  * called what kind of thing it is and then what it does, and what it does is
  * a number that points into one of the lists below.
  */
-data class ItemNames(private val names: List<String>) {
+data class ItemNames(
+    private val names: List<String>,
+    private val words: MagicWords = MagicWords.EOB2,
+) {
 
     operator fun get(id: ItemNameId): String = names.getOrNull(id.value)?.trim().orEmpty()
 
@@ -48,49 +51,24 @@ data class ItemNames(private val names: List<String>) {
                 else -> "+$value $looksLike"
             }
 
-            ItemKind.MAGE_SCROLL -> named(MAGE_SCROLL_NAME, spellNames, writtenOn(value))
-            ItemKind.CLERIC_SCROLL -> named(CLERIC_SCROLL_NAME, spellNames, writtenOn(value))
-            ItemKind.POTION -> named(POTION_NAME, potionEffects, value)
-            ItemKind.RING -> named(RING_NAME, ringEffects, value)
+            ItemKind.MAGE_SCROLL -> named(MAGE_SCROLL_NAME, words.onAScroll(kind, value))
+            ItemKind.CLERIC_SCROLL -> named(CLERIC_SCROLL_NAME, words.onAScroll(kind, value))
+            ItemKind.POTION -> named(POTION_NAME, words.inAPotion(value))
+            ItemKind.RING -> named(RING_NAME, ringEffects.getOrNull(value))
 
-            // One wand goes by its effect alone. There is a word for it in the
-            // data — "Stick" — that the English text never reaches, so whether
-            // it is meant to read "Stick of Starfire" or just "Starfire"
-            // cannot be settled from what is there. This is the latter.
-            ItemKind.WAND -> if (value == GOES_BY_ITS_EFFECT) {
-                wandEffects.getOrNull(value).orEmpty()
+            ItemKind.WAND -> if (value == words.wandCalledByItsEffect) {
+                words.onAWand(value).orEmpty()
             } else {
-                named(WAND_NAME, wandEffects, value)
+                named(WAND_NAME, words.onAWand(value))
             }
 
             else -> looksLike
         }
     }
 
-    /**
-     * Which line of [spellNames] the spell numbered [value] is on.
-     *
-     * The spells are numbered in one run across both kinds of scroll, and that
-     * run is not the list. It is the list with a blank put in front of it and
-     * a second blank where the cleric spells begin, so a number has drifted
-     * one line off the mage spells and two off the cleric ones. Reading the
-     * list at the number itself gives the spell after the one the scroll
-     * casts, which is a name that looks perfectly reasonable: a scroll of
-     * disintegrate reads as flesh to stone.
-     *
-     * Both blanks are answered with nothing, and a scroll of nothing is called
-     * only what it is.
-     */
-    private fun writtenOn(value: Int): Int = when {
-        value <= 0 -> NOTHING_WRITTEN
-        value < WHERE_THE_CLERIC_SPELLS_START -> value - 1
-        value == WHERE_THE_CLERIC_SPELLS_START -> NOTHING_WRITTEN
-        else -> value - 2
-    }
-
     /** A magical thing is called what it is and then what it does. */
-    private fun named(kind: String, effects: List<String>, value: Int): String {
-        val effect = effects.getOrNull(value)?.takeIf { it.isNotBlank() } ?: return kind
+    private fun named(kind: String, effect: String?): String {
+        if (effect.isNullOrBlank()) return kind
         return "$kind of $effect"
     }
 
@@ -102,18 +80,6 @@ data class ItemNames(private val names: List<String>) {
             ItemKind.THROWN,
             ItemKind.A_LAUNCHER,
         )
-
-        /** The one wand called by what it does rather than by what it is. */
-        const val GOES_BY_ITS_EFFECT = 5
-
-        /**
-         * Which number the second blank sits on: the mage spells and the
-         * blank in front of them come to thirty-three.
-         */
-        const val WHERE_THE_CLERIC_SPELLS_START = 33
-
-        /** No line of the list at all, for the two numbers that name none. */
-        const val NOTHING_WRITTEN = -1
 
         const val MAGE_SCROLL_NAME = "Mage Scroll"
         const val CLERIC_SCROLL_NAME = "Cleric Scroll"
@@ -131,15 +97,113 @@ private val potionEffects = listOf(
 
 private val ringEffects = listOf("Adornment", "Wizardry", "Sustenance", "Feather Fall")
 
-private val wandEffects = listOf(
-    "Stick", "Lightning", "Frost", "Curing",
-    "Fireball", "Starfire", "Magic Missile", "Dispel Magic",
+/**
+ * The words one game finishes the name of a magical thing with: the spell on
+ * a scroll, what is in a potion, what a wand does. The lists are the games'
+ * own text.
+ *
+ * @property wandCalledByItsEffect the one wand called by what it does rather
+ *   than by what it is, in a game that has one
+ */
+class MagicWords(
+    private val spells: SpellList,
+    /** The spell names, by place in the game's run of spells; blank where no scroll names one. */
+    private val onScrolls: List<String>,
+    private val onWands: List<String>,
+    val wandCalledByItsEffect: Int?,
+) {
+    fun onAScroll(kind: ItemKind, value: Int): String? =
+        spells.scrollIndex(kind, value)?.let { onScrolls.getOrNull(it) }
+
+    fun inAPotion(value: Int): String? = spells.potionOf(value)?.let { potionEffects[it.ordinal] }
+
+    fun onAWand(value: Int): String? = onWands.getOrNull(value)
+
+    companion object {
+        /**
+         * The first game's list leaves out read magic and knock, which no
+         * scroll carries, so their two places are blank and every name after
+         * each is one further on than its place in the list.
+         */
+        val EOB1 = MagicWords(
+            spells = SpellList.EOB1,
+            onScrolls = run {
+                val unwritten = setOf(5, 9)
+                var next = 0
+                List(firstGameSpellNames.size + unwritten.size) { place ->
+                    if (place in unwritten) "" else firstGameSpellNames.getOrElse(next++) { "" }
+                }
+            },
+            onWands = listOf("Stick", "Lightning", "Frost", "Curing", "Fireball", "Silvias", "Magic Missile"),
+            wandCalledByItsEffect = null,
+        )
+
+        /**
+         * One wand goes by its effect alone. There is a word for it in the
+         * data — "Stick" — that the English text never reaches, so whether it
+         * is meant to read "Stick of Starfire" or just "Starfire" cannot be
+         * settled from what is there. This is the latter.
+         */
+        val EOB2 = MagicWords(
+            spells = SpellList.EOB2,
+            onScrolls = List(spellNames.size + 2) { place -> spellNames.getOrNull(writtenOn(place)).orEmpty() },
+            onWands = listOf(
+                "Stick", "Lightning", "Frost", "Curing",
+                "Fireball", "Starfire", "Magic Missile", "Dispel Magic",
+            ),
+            wandCalledByItsEffect = 5,
+        )
+
+        /**
+         * Which line of the second game's list the spell numbered [value] is on.
+         *
+         * The spells are numbered in one run across both kinds of scroll, and
+         * that run is not the list. It is the list with a blank put in front of
+         * it and a second blank where the cleric spells begin, so a number has
+         * drifted one line off the mage spells and two off the cleric ones.
+         * Reading the list at the number itself gives the spell after the one
+         * the scroll casts, which is a name that looks perfectly reasonable: a
+         * scroll of disintegrate reads as flesh to stone.
+         *
+         * Both blanks are answered with nothing, and a scroll of nothing is
+         * called only what it is.
+         */
+        private fun writtenOn(value: Int): Int = when {
+            value <= 0 -> NOTHING_WRITTEN
+            value < WHERE_THE_CLERIC_SPELLS_START -> value - 1
+            value == WHERE_THE_CLERIC_SPELLS_START -> NOTHING_WRITTEN
+            else -> value - 2
+        }
+
+        /**
+         * Which number the second blank sits on: the mage spells and the
+         * blank in front of them come to thirty-three.
+         */
+        private const val WHERE_THE_CLERIC_SPELLS_START = 33
+
+        private const val NOTHING_WRITTEN = -1
+    }
+}
+
+/** The first game's spell names, a blank first, the mage's and then the cleric's. */
+private val firstGameSpellNames = listOf(
+    "", "armor", "burning hands", "detect magic", "magic missile", "shield",
+    "shocking grasp", "invisibility", "melf's acid arrow", "stinking cloud", "dispel magic",
+    "fireball", "flame arrow", "haste", "hold person", "invisibility 10' radius",
+    "lightning bolt", "vampiric touch", "fear", "ice storm", "stoneskin",
+    "cloudkill", "cone of cold", "hold monster",
+    "bless", "cure light wounds", "cause light wounds", "detect magic", "protection from evil",
+    "aid", "flame blade", "hold person", "slow poison", "create food",
+    "dispel magic", "magical vestment", "prayer", "remove paralysis", "cure serious wounds",
+    "cause serious wounds", "neutralize poison", "protection from evil 10' radius",
+    "protection from lightning", "cure critical wounds", "cause critical wounds",
+    "flame strike", "raise dead", "lay on hands", "", "", "",
 )
 
 /**
- * What a scroll's value says is written on it. One list for both kinds of
- * scroll: the cleric spells follow the mage ones, and a scroll's value points
- * into the whole of it. The blanks at the end are the game's own.
+ * What a second-game scroll's value says is written on it. One list for both
+ * kinds of scroll: the cleric spells follow the mage ones, and a scroll's
+ * value points into the whole of it. The blanks at the end are the game's own.
  */
 private val spellNames = listOf(
     "armor", "burning hands", "detect magic", "magic missile", "shield",
@@ -222,6 +286,9 @@ object ItemMessages {
 
     /** What a wand with nothing left in it says, which is not that it is spent. */
     const val NO_APPARENT_EFFECT = "The wand has no apparent magical effect"
+
+    /** What the wand that pushes says when nothing could be pushed. */
+    const val NO_EFFECT = "no effect."
 
     /**
      * What the plate says to anything that is not rations — a potion among
@@ -326,6 +393,12 @@ object SpellMessages {
     fun liftedFrom(whose: String, spell: String) = "The $spell lifts from $whose."
 
     fun raised(whose: String) = "$whose is raised from the dead."
+
+    fun dispelledFrom(whom: String) = "All spells on $whom are dispelled."
+
+    fun turnsUndead(whose: String) = "$whose uses the power to turn undead!"
+
+    fun hitByCauseSeriousWounds(whose: String) = "$whose is hit by a cause serious wounds spell!"
 
     fun expires(whose: String, spell: String) = "$whose's $spell spell expires."
 

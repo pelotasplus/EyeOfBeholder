@@ -109,7 +109,7 @@ data object AFanOfFlame {
  * burning as one in an open one does.
  *
  * What it reaches is decided by where on that square a creature stands, which
- * is [AFanOfFlame.REACHES] and the one odd thing about the spell: the same
+ * is [SpellRules.burningHandsReaches] and the one odd thing about the spell: the same
  * creature in the same doorway takes this differently depending on which way
  * the party came at it.
  */
@@ -118,6 +118,8 @@ class BurningHands(
     private val itemTypes: ItemTypes? = null,
     private val dice: Dice = Dice.random,
     private val level: Int = 0,
+    private val rules: SpellRules = SpellRules.EOB2,
+    private val monsterRules: MonsterRules = MonsterRules.EOB2,
 ) {
     /** The world afterwards, and everything the flame reached, in order. */
     data class Struck(
@@ -127,7 +129,7 @@ class BurningHands(
 
     fun castBy(world: GameState, casterLevel: Int): Struck {
         val ahead = world.party.facing.oneStepFrom(world.party.position)
-        val reaches = AFanOfFlame.REACHES[world.party.facing].orEmpty()
+        val reaches = rules.burningHandsReaches[world.party.facing].orEmpty()
 
         return reaches.fold(Struck(world)) { struck, place ->
             if (place == null) return@fold struck
@@ -149,6 +151,7 @@ class BurningHands(
                     itemTypes,
                     level,
                     dice,
+                    rules = monsterRules,
                 ),
                 burned = struck.burned + caught.index,
             )
@@ -175,7 +178,7 @@ class BurningHands(
         val softened = kind?.immunities?.softened(dealt, DealtBy.Magic) ?: dealt
 
         if (kind != null && dice.roll(1, 100, 0) < kind.dmgModifierEvade) return Damage(0)
-        if (kind?.immunities?.shrugsOff(HURTS_BY) == true) return Damage(0)
+        if (rules.shrugsOff(kind?.immunities, HURTS_BY)) return Damage(0)
 
         return softened
     }

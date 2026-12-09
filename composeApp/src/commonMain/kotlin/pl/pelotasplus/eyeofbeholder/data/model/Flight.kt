@@ -21,6 +21,7 @@ class Flight(
     // and stops, which is every spell's picture and none of its point.
     private val landing: WhereASpellLands? = null,
     private val rules: MonsterRules = MonsterRules.EOB2,
+    private val spellRules: SpellRules = SpellRules.EOB2,
 ) {
     /**
      * What one step came to: the world after it, the squares something flew
@@ -657,10 +658,10 @@ private val atEachQuarter = listOf(
      * Unlike a blow by hand it is only hurt, not broken.
      */
     private fun lands(world: GameState, flying: Projectile, kind: MonsterProperty?): Boolean {
-        // A conjured thing is not aimed. It goes where it was sent and takes
-        // whatever is standing there, so there is nothing to roll: a missile
-        // is the one thing in the game that never misses.
-        if (flying.spell != null) return true
+        // A conjured thing is not aimed, unless its spell says so. It goes
+        // where it was sent and takes whatever is standing there, so there is
+        // nothing to roll: a missile never misses.
+        if (flying.spell != null && !flying.harm.aimed) return true
 
         val threw = (flying.thrownBy as? Projectile.Thrower.AChampion) ?: return true
         val champion = world.championIn(threw.slot) ?: return true
@@ -685,7 +686,7 @@ private val atEachQuarter = listOf(
         // Something that shrugs this kind of harm off takes none of it, and
         // still stops the thing: a bolt is spent on a creature it cannot hurt
         // rather than carrying on through it to the next one.
-        if (kind?.immunities?.shrugsOff(flying.harm.hurting) == true) return Damage(0)
+        if (spellRules.shrugsOff(kind?.immunities, flying.harm.hurting)) return Damage(0)
 
         flying.harm.dice?.let { own ->
             val rolled = dice.roll(own.times, own.pips, own.base) * flying.harm.times

@@ -63,6 +63,8 @@ class AConeOfCold(
     private val itemTypes: ItemTypes? = null,
     private val dice: Dice = Dice.random,
     private val level: Int = 0,
+    private val rules: SpellRules = SpellRules.EOB2,
+    private val monsterRules: MonsterRules = MonsterRules.EOB2,
 ) {
     /** The world afterwards, and everything the cold reached. */
     data class Struck(
@@ -82,7 +84,9 @@ class AConeOfCold(
             val dealt = dealtTo(kind, casterLevel)
 
             struck.copy(
-                world = struck.world.monsterHurtAndSearched(monster.index, dealt, kinds, itemTypes, level, dice),
+                world = struck.world.monsterHurtAndSearched(
+                    monster.index, dealt, kinds, itemTypes, level, dice, rules = monsterRules,
+                ),
                 frozen = struck.frozen + monster.index,
             )
         }
@@ -93,7 +97,7 @@ class AConeOfCold(
      * read by anybody at all freezes for nine of each.
      */
     private fun dealtTo(kind: MonsterProperty?, casterLevel: Int): Damage {
-        if (kind?.immunities?.shrugsOff(HURTS_BY) == true) return Damage(0)
+        if (rules.shrugsOff(kind?.immunities, HURTS_BY)) return Damage(0)
 
         val rolled = dice.roll(casterLevel, DIE, casterLevel)
         val dealt = Damage(rolled.coerceAtLeast(0))

@@ -4,6 +4,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.agent.AgentAction
+import pl.pelotasplus.eyeofbeholder.agent.Observation
+import pl.pelotasplus.eyeofbeholder.agent.QaSetup
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.FloorReach
@@ -277,6 +279,66 @@ class Eob1FirstStepsTest {
         }
     }
 
+    /**
+     * The mage's first spell, all the way: chosen in camp, learnt over a
+     * rest, and read out of the book at the kobold on 21x8. A first-level
+     * caster throws one missile of 1d4+1, so the kobold loses 2 to 5 or dies.
+     */
+    @Test
+    fun `the mage memorises, rests and casts a magic missile at a kobold`() = runBlocking {
+        val field = ThePlayField(game)
+        try {
+            field.started()
+            val mage = field.seen.party.single { it.name == "LAURANN" }
+
+            assertNull(field.viewModel.act(AgentAction.Camp))
+            field.seenUntil("the camp") { it.menu?.title == "Camp:" }
+            assertNull(field.viewModel.act(AgentAction.Choose("Memorize Spells")))
+            // With one mage in the party there is nobody to choose between.
+            field.seenUntil("the mage's spells") { it.menu?.choices?.contains(MAGIC_MISSILE) == true }
+            assertNull(field.viewModel.act(AgentAction.Choose(MAGIC_MISSILE)))
+            assertNull(field.viewModel.act(AgentAction.Choose("Exit")))
+            field.seenUntil("the camp again") { it.menu?.title == "Camp:" }
+            assertNull(field.viewModel.act(AgentAction.Choose("Rest Party")))
+            field.seenUntil("the missile learnt") { seen ->
+                seen.party.single { it.slot == mage.slot }.spells.contains(MAGIC_MISSILE)
+            }
+            field.seenUntil("the camp after the rest") { it.menu?.title == "Camp:" }
+            assertNull(field.viewModel.act(AgentAction.Choose("Exit")))
+            field.seenUntil("the camp shut") { it.menu == null }
+
+            assertNull(field.viewModel.setUp(QaSetup.Teleport(level = 1, x = 21, y = 9, facing = Direction.NORTH)))
+            field.seenUntil("the kobolds' room") { it.at == Location(21, 9) }
+            val kobold = field.viewModel.state.value.game.monsters.single { it.location == Location(21, 8) }
+
+            val book = mage.hands.indexOfFirst { it.contains("book", ignoreCase = true) }
+            assertNull(field.viewModel.act(AgentAction.UseHand(champion = mage.slot, hand = book)))
+            field.seenUntil("the book open") { it.book != null }
+            assertNull(field.viewModel.act(AgentAction.BookTab(page = 0)))
+            val line = requireNotNull(field.seen.book).lines.indexOf(MAGIC_MISSILE)
+            assertNull(field.viewModel.act(AgentAction.BookLine(line = line)))
+
+            field.until("the missile to land") {
+                field.viewModel.state.value.game.monsters.none {
+                    it.index == kobold.index && it.hitPoints.current == kobold.hitPoints.current
+                }
+            }
+            val struck = field.viewModel.state.value.game.monsters.singleOrNull { it.index == kobold.index }
+            if (struck != null) assertTrue(kobold.hitPoints.current - struck.hitPoints.current in 2..5)
+        } finally {
+            field.leave()
+        }
+    }
+
+    private val ThePlayField.seen get() = requireNotNull(viewModel.observation())
+
+    /** [ThePlayField.until], saying what was on screen when it gave up. */
+    private suspend fun ThePlayField.seenUntil(what: String, wanted: (Observation) -> Boolean) = try {
+        until(what) { wanted(seen) }
+    } catch (e: AssertionError) {
+        throw AssertionError("${e.message}; menu ${seen.menu}, book ${seen.book}, messages ${seen.messages}", e)
+    }
+
     /** An equal share for each champion standing, split again over their classes. */
     private fun paid(before: GameState, points: Long): List<List<Long>> {
         val standing = before.champions.filter { it.inTheParty }
@@ -322,6 +384,8 @@ class Eob1FirstStepsTest {
         const val STEP_MS = 400L
 
         const val KOBOLD_PAYS = 15L
+
+        const val MAGIC_MISSILE = "Magic Missile"
 
         /** How far a door has slid out of its frame: shut, and all the way open. */
         const val SHUT = 0

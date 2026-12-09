@@ -26,7 +26,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.levelledClassNames
 import pl.pelotasplus.eyeofbeholder.data.model.showsWhatIsOnIt
 import pl.pelotasplus.eyeofbeholder.data.model.viewWindows
 import pl.pelotasplus.eyeofbeholder.data.model.visibleBlocks
-import pl.pelotasplus.eyeofbeholder.data.model.CampSpellMessages
+import pl.pelotasplus.eyeofbeholder.data.model.SpellList
 
 /**
  * What an agent playing the game is told: what a player at the screen could
@@ -182,6 +182,7 @@ fun observe(
     bookResting: Boolean = false,
     dialogue: SeenDialogue? = null,
     busy: String? = null,
+    spells: SpellList = SpellList.EOB2,
 ): Observation {
     val facing = world.party.facing
     fun squareAt(across: Int, ahead: Int): Location {
@@ -265,7 +266,7 @@ fun observe(
         facing = facing,
         inSight = squares,
         party = world.champions.mapIndexedNotNull { slot, who ->
-            if (!who.inTheParty) null else who.seen(slot, world, names, types)
+            if (!who.inTheParty) null else who.seen(slot, world, names, types, spells)
         },
         holding = world.held?.let { names?.of(it, types) },
         messages = messages,
@@ -280,7 +281,7 @@ fun observe(
             SeenBook(
                 champion = open.whose.index,
                 tab = open.at.page,
-                lines = open.lines.map { spell -> spell?.let { CampSpellMessages.menuNameOf(it, open.discipline) } },
+                lines = open.lines.map { spell -> spell?.let { spells.menuNameOf(it) } },
                 picked = if (open.onAbort) null else open.at.line,
                 resting = bookResting,
                 secondHalf = open.at.scrolledBy > 0,
@@ -350,7 +351,7 @@ private fun MonsterInstance.seenFrom(facing: Direction, sublevel: SubLevel) = Se
     standing = place.asSeenFacing(facing)?.name?.lowercase() ?: "middle",
 )
 
-private fun Champion.seen(slot: Int, world: GameState, names: ItemNames?, types: ItemTypes?) = SeenChampion(
+private fun Champion.seen(slot: Int, world: GameState, names: ItemNames?, types: ItemTypes?, spellList: SpellList) = SeenChampion(
     slot = slot,
     name = name,
     hitPoints = "${hitPoints.current}/${hitPoints.max}",
@@ -385,6 +386,6 @@ private fun Champion.seen(slot: Int, world: GameState, names: ItemNames?, types:
     spells = Discipline.entries.flatMap { discipline ->
         spellsOf(discipline).slots
             .filterIsInstance<SpellSlot.Ready>()
-            .map { CampSpellMessages.menuNameOf(it.spell, discipline) }
+            .map { spellList.menuNameOf(it.spell) }
     },
 )

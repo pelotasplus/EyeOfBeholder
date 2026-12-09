@@ -941,6 +941,8 @@ class ViewPort(
         scaleSteps: ScaleSteps,
         over: ViewPlace = ViewPlace.MIDDLE,
         mirrored: Boolean = false,
+        fadeSteps: ScaleSteps = scaleSteps,
+        evenColumnsOnly: Boolean = false,
     ) {
         Logger.d(TAG) {
             "drawInFlight ${icon.w}x${icon.h} square=${square.index} over=$over " +
@@ -949,13 +951,14 @@ class ViewPort(
 
         val shape = icon.shrunk(scaleSteps)
         val spot = blockSpot(square,over)
+        val left = spot.x + 88 - shape.w / 2
 
         blit(
             shape,
-            ScreenX(spot.x + 88 - shape.w / 2),
+            ScreenX(if (evenColumnsOnly) left and EVEN else left),
             ScreenY(EYE_LEVEL - shape.h / 2),
             mirrored,
-            scaleSteps,
+            fadeSteps,
         )
     }
 

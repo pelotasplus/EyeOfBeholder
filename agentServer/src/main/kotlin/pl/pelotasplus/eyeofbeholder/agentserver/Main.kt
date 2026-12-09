@@ -319,7 +319,11 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         }
                         putJsonObject("spell") {
                             put("type", "string")
-                            put("description", "The spell's name as the book lists it, e.g. \"Fireball\", \"M's Acid Arrow\", \"Cure Serious\".")
+                            put(
+                                "description",
+                                "The spell's name as the book lists it, which the two games spell differently: " +
+                                    "e.g. \"Fireball\", \"Cure Serious\"; \"M's Acid Arrow\" in the second game.",
+                            )
                         }
                         putJsonObject("on") {
                             put("type", "integer")

@@ -24,6 +24,7 @@ data class PlayFieldLayout(
     val waitButton: WaitButton,
     val nameReddens: NameReddens,
     val unseenFace: UnseenFace,
+    val book: SpellBookLayout,
 ) {
     companion object {
         val EOB1 = PlayFieldLayout(
@@ -39,6 +40,7 @@ data class PlayFieldLayout(
             waitButton = WaitButton(belowLeft = 285, overTheViewLeft = 139, width = 31),
             nameReddens = NameReddens.POISONED_OR_PARALYSED,
             unseenFace = UnseenFace.BLACKED_OUT,
+            book = SpellBookLayout.EOB1,
         )
 
         val EOB2 = PlayFieldLayout(
@@ -54,6 +56,7 @@ data class PlayFieldLayout(
             waitButton = WaitButton(belowLeft = 221, overTheViewLeft = 76, width = DialogueScene.Button.WIDTH),
             nameReddens = NameReddens.IN_ANY_TROUBLE,
             unseenFace = UnseenFace.FADED,
+            book = SpellBookLayout.EOB2,
         )
     }
 }

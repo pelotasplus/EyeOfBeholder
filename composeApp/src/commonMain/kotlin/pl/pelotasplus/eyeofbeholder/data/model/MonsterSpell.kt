@@ -9,6 +9,8 @@ private const val UNTIL_IT_HITS = Projectile.UNTIL_IT_HITS
  */
 private const val DOWN_A_CORRIDOR = 6
 
+private const val NOT_CARRIED_BY_NUMBER = -1
+
 /**
  * A spell a monster can loose down a corridor.
  *
@@ -160,6 +162,20 @@ enum class MonsterSpell(
         ConjuredBolt.LIKE_MOTES,
         DOWN_A_CORRIDOR,
         heardAs = TrackIndex(101),
+    ),
+
+    /**
+     * The first game's monsters' lightning: twelve points to one champion,
+     * half on a throw. No kind names it by number — the first game's casters
+     * are told what to throw by kind, not by a number they carry.
+     */
+    A_FLAT_LIGHTNING(
+        NOT_CARRIED_BY_NUMBER,
+        ConjuredBolt.LIKE_LIGHTNING,
+        UNTIL_IT_HITS,
+        burstsLike = Burst.LIKE_LIGHTNING,
+        heardAs = TrackIndex(71),
+        downTheMiddle = false,
     );
 
     companion object {

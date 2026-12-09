@@ -18,6 +18,9 @@ class TakingAShot(
     private val level: Int,
     private val kinds: List<MonsterProperty> = emptyList(),
     private val dice: Dice = Dice.random,
+    private val rules: MonsterRules = MonsterRules.EOB2,
+    /** What each conjured weapon number flies as. */
+    private val flights: Map<Int, Flies> = Flies.EOB2,
 ) {
     /**
      * What a monster does about shooting: nothing, wait a little longer, or
@@ -47,9 +50,7 @@ class TakingAShot(
         if (kind.remoteWeapons.isEmpty()) return Shot.NotThisTurn
         if (monster.shotsLeft == 0) return Shot.NotThisTurn
 
-        // Raced against a die rather than counted down, so the wait is short
-        // and never quite the same twice.
-        if (dice.roll(1, 3, 0) > monster.stepsTillItShoots) {
+        if (!rules.shotReadiness.ready(monster.stepsTillItShoots, dice)) {
             return Shot.StillWaiting(
                 monster.copy(stepsTillItShoots = monster.stepsTillItShoots + 1),
             )
@@ -69,19 +70,22 @@ class TakingAShot(
         )
     }
 
-    /**
-     * A mindflayer's blast, which reaches the whole party at once from
-     * wherever it stands rather than crossing the room to them.
-     *
-     * [held] is whoever it caught, which may well be nobody: each of them is
-     * thrown against on their own, and what they throw against is a rod rather
-     * than a spell — so the champions who shrug off a cleric are not the ones
-     * who shrug off this.
-     */
-    data class MindBlast(val held: List<PartySlot>)
+    /** An attack that reaches the whole party at once from wherever it stands, rather than crossing the room. */
+    sealed interface Unflown {
+        /**
+         * A mindflayer's blast. [held] is whoever it caught, which may well be
+         * nobody: each of them is thrown against on their own, and what they
+         * throw against is a rod rather than a spell — so the champions who
+         * shrug off a cleric are not the ones who shrug off this.
+         */
+        data class MindBlast(val held: List<PartySlot>) : Unflown
 
-    /** The world after a shot, and the one attack that has nothing to fly. */
-    data class Loosed(val world: GameState, val blast: MindBlast? = null)
+        /** A wound laid on every champion still to be hurt, with no throw against it. */
+        data class EveryoneWounded(val hurt: List<PartySlot>) : Unflown
+    }
+
+    /** The world after a shot, and what it did if nothing flew. */
+    data class Loosed(val world: GameState, val unflown: Unflown? = null)
 
     /**
      * The world with what the monster reached for now in the air.
@@ -92,8 +96,8 @@ class TakingAShot(
      * be picked up and thrown back. Anything else is a spell, which is nothing
      * you could pick up and is drawn as whichever bolt its kind uses.
      *
-     * One number in the list stands for the mind blast, which has no
-     * projectile behind it at all and takes the whole party where they stand.
+     * Two numbers in the list stand for attacks with no projectile behind them
+     * at all, which take the whole party where they stand.
      */
     fun loosed(world: GameState, shot: Shot.Looses): Loosed {
         val monster = shot.monster
@@ -103,8 +107,10 @@ class TakingAShot(
         }
 
         if (shot.weapon == MIND_BLAST) return blasted(world)
+        if (shot.weapon == WOUNDS_ON_EVERYONE) return everyoneWounded(world)
 
-        val spell = MonsterSpell.of(shot.weapon) ?: return Loosed(world)
+        val flies = flights[shot.weapon] ?: return Loosed(world)
+        val spell = flies.monsterSpell ?: return Loosed(world)
         if (spell.looksLike == null) return Loosed(world)
 
         return Loosed(
@@ -114,7 +120,7 @@ class TakingAShot(
                     at = monster.location,
                     place = monster.place,
                     going = monster.direction,
-                    squaresLeft = spell.reach,
+                    squaresLeft = flies.reach,
                     thrownBy = Projectile.Thrower.AMonster(monster.index),
                     harm = Projectile.Harm.ofASpell(spell.bursts),
                     spell = spell,
@@ -145,7 +151,17 @@ class TakingAShot(
             )?.also { held += whose } ?: after
         }
 
-        return Loosed(after, MindBlast(held))
+        return Loosed(after, Unflown.MindBlast(held))
+    }
+
+    /** Two dice of eight and one more for each champion who can still be hurt. */
+    private fun everyoneWounded(world: GameState): Loosed {
+        var after = world
+        val hurt = world.champions.indices.map(::PartySlot).filter { world.championIn(it)?.canBeHurt == true }
+
+        hurt.forEach { whose -> after = after.championHurt(whose, Damage(dice.roll(2, 8, 1))) }
+
+        return Loosed(after, Unflown.EveryoneWounded(hurt))
     }
 
     /**
@@ -203,31 +219,40 @@ class TakingAShot(
      * after that.
      *
      * One kind of monster works down its list in turn and another picks at
-     * random; anything else never gets past the first.
+     * random; one picks by how many shots it has left, and so works down its
+     * list from the end; anything else never gets past the first.
      */
     private fun whichWeapon(kind: MonsterProperty, monster: MonsterInstance): Pair<Int, Int> {
         val count = kind.remoteWeapons.size
+        val atRandom = { dice.roll(1, count, -1).coerceIn(0, count - 1) to monster.nextRemoteWeapon }
 
-        return when (kind.remoteWeaponChangeMode) {
-            IN_TURN -> {
-                val which = monster.nextRemoteWeapon % count
-                which to (which + 1) % count
+        return when (kind.remoteWeaponChoice) {
+            RemoteWeaponChoice.AtRandom -> atRandom()
+            RemoteWeaponChoice.ByShotsLeft ->
+                (monster.shotsLeft ?: 0).coerceIn(0, count - 1) to monster.nextRemoteWeapon
+
+            RemoteWeaponChoice.AsTheKindChanges -> when (kind.remoteWeaponChangeMode) {
+                IN_TURN -> {
+                    val which = monster.nextRemoteWeapon % count
+                    which to (which + 1) % count
+                }
+
+                AT_RANDOM -> atRandom()
+                else -> 0 to monster.nextRemoteWeapon
             }
-
-            AT_RANDOM -> dice.roll(1, count, -1).coerceIn(0, count - 1) to monster.nextRemoteWeapon
-            else -> 0 to monster.nextRemoteWeapon
         }
     }
 
-    private companion object {
+    companion object {
         /** How far off the party may be. Transcribed. */
-        const val AS_FAR_AS_IT_SHOOTS = 3
+        private const val AS_FAR_AS_IT_SHOOTS = 3
 
-        const val IN_TURN = 1
-        const val AT_RANDOM = 2
+        private const val IN_TURN = 1
+        private const val AT_RANDOM = 2
 
-        /** The one weapon number that stands for an attack rather than a thing. */
+        /** The two weapon numbers that stand for an attack rather than a thing. */
         const val MIND_BLAST = 20
+        const val WOUNDS_ON_EVERYONE = 21
     }
 }
 

@@ -93,7 +93,7 @@ fun gameDataModule(game: GameTitle) = module {
         CpsRepositoryImpl(get())
     }
     factory<ItemsRepository> {
-        ItemsRepositoryImpl(get())
+        ItemsRepositoryImpl(get(), game)
     }
     factory<ItemTypesRepository> {
         ItemTypesRepositoryImpl(get(), game)

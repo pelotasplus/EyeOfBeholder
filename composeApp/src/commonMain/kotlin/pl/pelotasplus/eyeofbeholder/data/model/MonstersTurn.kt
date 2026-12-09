@@ -52,13 +52,13 @@ class MonstersTurn(
      * What the turns came to: the world afterwards, and anything that reached
      * the party without crossing the room to do it.
      *
-     * [world] is what nearly every caller wants. The rest is for the one
-     * attack that has no projectile behind it, and so has nothing in the air
-     * to be noticed arriving.
+     * [world] is what nearly every caller wants. The rest is for the attacks
+     * that have no projectile behind them, and so have nothing in the air to
+     * be noticed arriving.
      */
     data class Turned(
         val world: GameState,
-        val blasted: List<TakingAShot.MindBlast> = emptyList(),
+        val blasted: List<TakingAShot.Unflown> = emptyList(),
     )
 
     /** One monster's blow at one champion. */
@@ -141,7 +141,7 @@ class MonstersTurn(
             }
             .map { it.index }
 
-        val blasted = mutableListOf<TakingAShot.MindBlast>()
+        val blasted = mutableListOf<TakingAShot.Unflown>()
 
         // One at a time, and read back out of the world each time: an earlier
         // monster's step may have taken the square this one was making for.
@@ -170,7 +170,7 @@ class MonstersTurn(
         monster: MonsterInstance,
         walking: MonsterPathing?,
         wayRound: MonsterPathing.WayRound,
-        blasted: (TakingAShot.MindBlast) -> Unit,
+        blasted: (TakingAShot.Unflown) -> Unit,
     ): GameState {
         // A hold is the whole of the turn. Nothing below this happens: it
         // neither steps nor swings nor shoots, and it is not woken by being
@@ -187,7 +187,7 @@ class MonstersTurn(
         // step.
         if (shooting != null && shot is TakingAShot.Shot.Looses) {
             val loosed = shooting.loosed(world.holding(shot.monster), shot)
-            loosed.blast?.let(blasted)
+            loosed.unflown?.let(blasted)
             return loosed.world
         }
 
@@ -361,7 +361,8 @@ class MonstersTurn(
         val left = mutableListOf<Left>()
 
         world.monsters.filter { it.index in byWhom }.forEach { monster ->
-            val blows = blowsFrom(after, monster)
+            val (stoneskinsWorn, blows) = blowsFrom(after, monster)
+            after = stoneskinsWorn
             if (blows.isEmpty()) return@forEach
 
             if (blows.none { it.damage.landed }) {
@@ -452,15 +453,18 @@ class MonstersTurn(
      * a wall of their own front rank. A monster that strikes everyone it
      * reaches turns the same swing into six, each rolled to hit and rolled for
      * damage on its own, so the party's order stops protecting anybody.
+     *
+     * The world comes back with whatever stoneskin the landed blows wore down.
      */
-    private fun blowsFrom(world: GameState, monster: MonsterInstance): List<Struck> {
-        if (!monster.reaches(world.party)) return emptyList()
+    private fun blowsFrom(world: GameState, monster: MonsterInstance): Pair<GameState, List<Struck>> {
+        if (!monster.reaches(world.party)) return world to emptyList()
 
-        val kind = kinds.firstOrNull { it.id == monster.type.value } ?: return emptyList()
+        val kind = kinds.firstOrNull { it.id == monster.type.value } ?: return world to emptyList()
         val reached = whoItReaches(world, monster)
             .let { if (kind.strikesEveryoneItReaches) it else it.take(1) }
 
-        return reached.mapIndexedNotNull { nth, whom ->
+        var worn = world
+        val struck = reached.mapIndexedNotNull { nth, whom ->
             val champion = world.championIn(whom) ?: return@mapIndexedNotNull null
 
             // Taken off the roll rather than added to the champion's armour,
@@ -478,6 +482,12 @@ class MonstersTurn(
                 if (lands) {
                     kind.dmgDc.getOrNull(attack)
                         ?.let { damage += dice.roll(it.times, it.pips, it.base) }
+
+                    // Turned aside whole, and what this swing's earlier
+                    // attacks did with it.
+                    val (after, turnedAside) = worn.blowTakenByStoneskin(whom)
+                    worn = after
+                    if (turnedAside) damage = 0
                 }
             }
 
@@ -491,6 +501,8 @@ class MonstersTurn(
                 heard = TrackIndex(kind.sound1).takeIf { nth == 0 && kind.sound1 > 0 },
             )
         }
+
+        return worn to struck
     }
 
     /**
