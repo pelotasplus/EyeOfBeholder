@@ -297,6 +297,9 @@ interface ScriptStage {
      */
     fun notImplemented(what: String) = Unit
 
+    /** Whose page is open, which lets a thief reach further into everybody else's things. */
+    val pageOnShow: PartySlot? get() = null
+
     companion object {
         /**
          * Runs a script straight through: nothing is drawn, no wait takes any
@@ -1006,7 +1009,7 @@ class LevelScriptRunner(
                 is SetWall -> notYet(token, "this wall", "the wall is left as it was")
 
                 is GiveExperience -> state = state.partyEarns(token.points, dice)
-                is StealItem -> notYet(token, "a thing taken from a champion", "nothing is taken")
+                is StealItem -> state = state.robbed(token, level, stage.pageOnShow, game.itemShapes, dice)
                 IdentifyItems -> notYet(token, "identifying the party's things", "nothing is identified")
                 is NoOp -> Unit
             }

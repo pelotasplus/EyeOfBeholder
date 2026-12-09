@@ -3,8 +3,11 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.model.CarrySlot
 import pl.pelotasplus.eyeofbeholder.data.model.DialogAnswer
+import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
+import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterInstance
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterSlot
@@ -99,11 +102,97 @@ class Eob1ScriptRulesTest {
     }
 
     @Test
-    fun `identify and steal are reported, not faked`() = runBlocking {
-        listOf(IdentifyItems, StealItem(from = null, to = here, place = SquarePlace.NORTH_WEST)).forEach { token ->
-            val run = ran(token)
-            assertEquals(1, run.notes.size, "$token")
-            assertEquals(world.items, run.world.items, "$token")
+    fun `identify is reported, not faked`() = runBlocking {
+        val run = ran(IdentifyItems)
+        assertEquals(1, run.notes.size)
+        assertEquals(world.items, run.world.items)
+    }
+
+    @Test
+    fun `a thief takes a small thing from the off hand to the square`() = runBlocking {
+        val run = ran(stealFromTheFirst, from = holding(offHand to aSmallThing), dice = rolling(slot = 1))
+
+        assertTrue(run.notes.isEmpty())
+        assertEquals(ItemIndex(ItemIndex.NOTHING), run.world.champions[0].holding(offHand))
+        val taken = run.world.item(aSmallThing)!!
+        assertEquals(listOf(stash, SquarePlace.IN_A_NICHE), listOf(taken.location, taken.place))
+    }
+
+    @Test
+    fun `a thief leaves a large thing`() = runBlocking {
+        val before = holding(offHand to aLargeThing)
+        assertEquals(before, ran(stealFromTheFirst, from = before, dice = rolling(slot = 1)).world)
+    }
+
+    /** The roll names one of 27 places, and with no page open only the off hand is within reach. */
+    @Test
+    fun `with no page open a thief reaches only the off hand`() = runBlocking {
+        val before = holding(CarrySlot(2) to aSmallThing)
+        assertEquals(before, ran(stealFromTheFirst, from = before, dice = rolling(slot = 2)).world)
+    }
+
+    /** From the place rolled a thief works on past large things, to the first small one. */
+    @Test
+    fun `with a page open a thief reaches past a large thing`() = runBlocking {
+        val before = holding(CarrySlot(5) to aLargeThing, CarrySlot(6) to aSmallThing)
+        val run = ran(stealFromTheFirst, from = before, dice = rolling(slot = 5), pageOnShow = PartySlot(1))
+
+        assertEquals(before.champions[0].holding(CarrySlot(5)), run.world.champions[0].holding(CarrySlot(5)))
+        assertEquals(ItemIndex(ItemIndex.NOTHING), run.world.champions[0].holding(CarrySlot(6)))
+        assertEquals(stash, run.world.item(aSmallThing)!!.location)
+    }
+
+    @Test
+    fun `a thief stops at an empty place`() = runBlocking {
+        val before = holding(CarrySlot(6) to aSmallThing)
+        assertEquals(
+            before,
+            ran(stealFromTheFirst, from = before, dice = rolling(slot = 5), pageOnShow = PartySlot(1)).world,
+        )
+    }
+
+    @Test
+    fun `the champion whose page is open is not robbed`() = runBlocking {
+        val before = holding(offHand to aSmallThing)
+        assertEquals(
+            before,
+            ran(stealFromTheFirst, from = before, dice = rolling(slot = 1), pageOnShow = PartySlot(0)).world,
+        )
+    }
+
+    /** A roll on an empty place in the party moves on to the next champion, and from the fifth back to the first. */
+    @Test
+    fun `a thief with nobody named robs the next champion from the one rolled`() = runBlocking {
+        assertTrue(world.championIn(PartySlot(4)) == null)
+        val anyone = StealItem(from = null, to = stash, place = SquarePlace.IN_A_NICHE)
+        val run = ran(anyone, from = holding(offHand to aSmallThing), dice = rolling(slot = 1, champion = 4))
+
+        assertEquals(stash, run.world.item(aSmallThing)!!.location)
+    }
+
+    private val stash = Location(7, 15)
+    private val stealFromTheFirst = StealItem(from = PartySlot(0), to = stash, place = SquarePlace.IN_A_NICHE)
+    private val offHand = CarrySlot(1)
+
+    private fun shapeOf(at: Int) = game.itemShapes.shapeMap[world.items[at].icon.value]
+    private val things = world.items.indices.filter { ItemIndex(it).isSomething }
+    private val aSmallThing = ItemIndex(things.first { shapeOf(it) >= game.itemShapes.firstSmallShape })
+    private val aLargeThing = ItemIndex(things.first { shapeOf(it) < game.itemShapes.largeShapes })
+
+    /** The first champion carrying only [what], and nobody holding anything else on the pointer. */
+    private fun holding(vararg what: Pair<CarrySlot, ItemIndex>): GameState {
+        val emptied = CarrySlot.EVERY_ONE.fold(world) { it, slot ->
+            it.carrying(PartySlot(0), slot, ItemIndex(ItemIndex.NOTHING))
+        }
+        return what.fold(emptied) { it, (slot, item) -> it.carrying(PartySlot(0), slot, item) }
+    }
+
+    /** Dice that name champion [champion] (counting from zero) and place [slot] of 27. */
+    private fun rolling(slot: Int, champion: Int = 0) = Dice { _, pips, modifier ->
+        when (pips) {
+            6 -> champion
+            27 -> slot
+            else -> error("unexpected roll of d$pips$modifier")
         }
     }
 
@@ -191,13 +280,24 @@ class Eob1ScriptRulesTest {
 
     private class Ran(val world: GameState, val notes: List<String>, val questions: Int)
 
-    private suspend fun ran(token: ScriptToken, from: GameState = world): Ran =
-        ran(listOf(Script(ScriptOffset(0), token), Script(ScriptOffset(1), End)), from)
+    private suspend fun ran(
+        token: ScriptToken,
+        from: GameState = world,
+        dice: Dice = Dice.random,
+        pageOnShow: PartySlot? = null,
+    ): Ran = ran(listOf(Script(ScriptOffset(0), token), Script(ScriptOffset(1), End)), from, dice, pageOnShow)
 
-    private suspend fun ran(script: List<Script>, from: GameState): Ran {
+    private suspend fun ran(
+        script: List<Script>,
+        from: GameState,
+        dice: Dice = Dice.random,
+        pageOnShow: PartySlot? = null,
+    ): Ran {
         val notes = mutableListOf<String>()
         var questions = 0
         val stage = object : ScriptStage by ScriptStage.silent() {
+            override val pageOnShow: PartySlot? = pageOnShow
+
             override fun notImplemented(what: String) {
                 notes += what
             }
@@ -207,7 +307,7 @@ class Eob1ScriptRulesTest {
                 return DialogAnswer(1)
             }
         }
-        val run = LevelScriptRunner(script = script, level = 1, itemTypes = types, game = game).onEvent(
+        val run = LevelScriptRunner(script = script, level = 1, itemTypes = types, dice = dice, game = game).onEvent(
             triggers = listOf(Trigger(here, TriggerFlags(0), script.first())),
             event = ScriptEvent.WALL_CLICKED,
             state = from,

@@ -5835,6 +5835,8 @@ class ViewConeDebugViewModel(
      */
     private val stage = object : ScriptStage {
 
+        override val pageOnShow: PartySlot? get() = sheetOnShow?.slot
+
         override suspend fun show(world: GameState) {
             _state.update { it.copy(game = world.withWhoeverStandsThere(it.game)) }
             drawViewPort()
