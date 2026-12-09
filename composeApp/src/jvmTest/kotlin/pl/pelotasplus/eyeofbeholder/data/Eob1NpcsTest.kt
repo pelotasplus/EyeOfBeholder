@@ -6,6 +6,8 @@ import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.Alignment
 import pl.pelotasplus.eyeofbeholder.data.model.ArmorClass
 import pl.pelotasplus.eyeofbeholder.data.model.CarrySlot
+import pl.pelotasplus.eyeofbeholder.data.model.Champion
+import pl.pelotasplus.eyeofbeholder.data.model.ChampionFlags
 import pl.pelotasplus.eyeofbeholder.data.model.CharacterClass
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
@@ -13,6 +15,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.HitPoints
 import pl.pelotasplus.eyeofbeholder.data.model.Item
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
+import pl.pelotasplus.eyeofbeholder.data.model.ItemKind
+import pl.pelotasplus.eyeofbeholder.data.model.ItemTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.NpcId
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.Race
@@ -170,6 +174,62 @@ class Eob1NpcsTest {
     }
 
     @Test
+    fun `kind 8 is one type, the one bones are told by`() {
+        val ofKind8 = generateSequence(0) { it + 1 }.map(::ItemTypeId).takeWhile { types[it] != null }
+            .filter { types[it]?.extraProperties?.kind == ItemKind.BONES }
+            .toList()
+
+        assertEquals(listOf(BONES), ofKind8)
+    }
+
+    /**
+     * Six piles lie on the floors. One more of their kind lies on no level at
+     * all: the pattern new bones are copied from.
+     */
+    @Test
+    fun `the bones lying about are Tod's, Anya's, Ileria's, Beohram's, Tyrra's and Kirath's`() {
+        val piles = listOf(64, 338, 339, 340, 341, 342).map(::ItemIndex)
+        val carrying = world.copy(
+            champions = listOf(
+                Champion.NOBODY.copy(
+                    flags = ChampionFlags.JUST_JOINED,
+                    carrying = CarrySlot.NOTHING_IN_ANY.toMutableList().also { pack ->
+                        val packed = piles.dropLast(1)
+                        packed.forEachIndexed { at, pile -> pack[CarrySlot.ALL_OF_THEM - packed.size + at] = pile }
+                    },
+                ),
+            ),
+            inHand = piles.last(),
+        )
+
+        assertEquals(
+            piles,
+            world.items.indices
+                .filter { types.kindOf(world.items[it]) == ItemKind.BONES && world.items[it].level > 0 }
+                .map(::ItemIndex),
+        )
+        assertEquals(
+            listOf(Eob1Npc.TOD_UPHILL, Eob1Npc.ANYA, Eob1Npc.ILERIA, Eob1Npc.BEOHRAM, Eob1Npc.TYRRA, Eob1Npc.KIRATH),
+            carrying.bonesCarried.map { assertNotNull(Eob1Npc.of(it)) },
+        )
+    }
+
+    @Test
+    fun `nothing but bones is taken for bones`() {
+        val notBones = world.items.indices.filter { at ->
+            val item = world.items[at]
+            item.exists && types.kindOf(item) != ItemKind.BONES
+        }
+        val holder = Champion.NOBODY.copy(flags = ChampionFlags.JUST_JOINED)
+        val foundInFullPacks = notBones.chunked(CarrySlot.ALL_OF_THEM).flatMap { some ->
+            val pack = some.map(::ItemIndex) + List(CarrySlot.ALL_OF_THEM - some.size) { ItemIndex(ItemIndex.NOTHING) }
+            world.copy(champions = listOf(holder.copy(carrying = pack))).bonesCarried
+        }
+
+        assertEquals(emptyList(), foundInFullPacks)
+    }
+
+    @Test
     fun `there is no tenth`() {
         assertNull(Eob1Npc.of(NpcId(9)))
     }
@@ -180,5 +240,6 @@ class Eob1NpcsTest {
         val DWARF_HELMET = ItemIndex(43)
         val POTION = ItemIndex(48)
         val RATIONS = ItemIndex(55)
+        val BONES = ItemTypeId(33)
     }
 }
