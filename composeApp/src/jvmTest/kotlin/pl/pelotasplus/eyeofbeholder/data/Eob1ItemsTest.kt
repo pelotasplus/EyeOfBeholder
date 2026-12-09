@@ -49,6 +49,32 @@ class Eob1ItemsTest {
         }
     }
 
+    /**
+     * A spear, a dart, a dagger and an arrow each have a picture of their own
+     * in the air, three to a column on the sheet of thrown things, and the
+     * same picture whichever way they fly — the next one along is another
+     * thing altogether, and after the arrow comes the fireball.
+     */
+    @Test
+    fun `a thrown thing is drawn in the air from its own picture both ways`() {
+        val pictures = mapOf(SPEAR to Cps.ThrownShape(0, 0, 32, 24), DART to Cps.ThrownShape(0, 64, 32, 24),
+            DAGGER to Cps.ThrownShape(32, 0, 32, 24), ARROW to Cps.ThrownShape(32, 128, 32, 24))
+
+        pictures.forEach { (icon, picture) ->
+            listOf(false, true).forEach { comingBack ->
+                assertEquals(picture, Cps.inFlightShapeOf(icon, comingBack, ItemShapes.EOB1), "icon ${icon.value}, coming back $comingBack")
+            }
+        }
+    }
+
+    /** Further off, the smaller copies drawn under it: 24, 16 and 8 wide. */
+    @Test
+    fun `a thrown thing further off is drawn from the copies under its picture`() {
+        assertEquals(Cps.ThrownShape(32, 24, 24, 16), Cps.inFlightShapeOf(DAGGER, false, ItemShapes.EOB1, smaller = 1))
+        assertEquals(Cps.ThrownShape(32, 40, 16, 16), Cps.inFlightShapeOf(DAGGER, false, ItemShapes.EOB1, smaller = 2))
+        assertEquals(Cps.ThrownShape(32, 56, 8, 8), Cps.inFlightShapeOf(DAGGER, false, ItemShapes.EOB1, smaller = 3))
+    }
+
     @Test
     fun `an icon with no shape draws nothing`() = runBlocking {
         val large = CpsRepositoryImpl(resources).loadCps("ITEML1.CPS").getOrThrow()
@@ -114,5 +140,11 @@ class Eob1ItemsTest {
     private companion object {
         val DOOR = Location(16, 11)
         val HALF_OPEN = WallByte(5)
+
+        /** Icons of things ITEM.DAT names so. */
+        val SPEAR = ItemIconId(6)
+        val DART = ItemIconId(14)
+        val DAGGER = ItemIconId(15)
+        val ARROW = ItemIconId(16)
     }
 }

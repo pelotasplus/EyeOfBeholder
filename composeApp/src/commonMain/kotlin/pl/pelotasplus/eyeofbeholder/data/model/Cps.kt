@@ -118,7 +118,7 @@ data class Cps(
          * up it. Nothing is drawn for one crossing from side to side — there
          * is no shape for that — and the floor icon serves there.
          */
-        fun inFlightShapeOf(icon: ItemIconId, comingBack: Boolean, shapes: ItemShapes): ThrownShape? {
+        fun inFlightShapeOf(icon: ItemIconId, comingBack: Boolean, shapes: ItemShapes, smaller: Int = 0): ThrownShape? {
             require(icon.value in shapes.shapeMap.indices) {
                 "icon ${icon.value} out of range (0..${shapes.shapeMap.size - 1})"
             }
@@ -126,15 +126,10 @@ data class Cps(
             val goingAway = shapes.inFlight.getOrElse(shapes.shapeMap[icon.value]) { NOTHING_IN_THE_AIR }
             if (goingAway == NOTHING_IN_THE_AIR) return null
 
-            val shape = goingAway + if (comingBack) 1 else 0
+            val shape = goingAway + if (comingBack && shapes.comesBackAsTheNextShape) 1 else 0
             if (shape !in 0 until shapes.thrownShapes) return null
 
-            return ThrownShape(
-                x = (shape / shapes.perColumn) * ItemShapes.SMALL_WIDTH,
-                y = (shape % shapes.perColumn) * shapes.rowHeight,
-                w = ItemShapes.SMALL_WIDTH,
-                h = ItemShapes.FULL_HEIGHT,
-            )
+            return shapes.thrownShape(shape, smaller)
         }
 
         private const val NOTHING_IN_THE_AIR = -1

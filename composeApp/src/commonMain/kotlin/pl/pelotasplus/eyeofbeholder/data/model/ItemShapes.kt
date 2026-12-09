@@ -30,10 +30,17 @@ data class ItemShapes(
     val redSplatY: Int,
     val greenSplatY: Int,
     /**
-     * Item shape to the first of its two shapes in the air, or -1 for the
-     * many that have none; see [Cps.Companion.inFlightShapeOf].
+     * Item shape to its shape in the air, the first of two where
+     * [comesBackAsTheNextShape], or -1 for the many that have none; see
+     * [Cps.Companion.inFlightShapeOf].
      */
     val inFlight: List<Int>,
+    /**
+     * Whether a thing coming back at the party is drawn from the shape after
+     * its own. Where it is not, one picture serves both ways and the shape
+     * after it belongs to something else.
+     */
+    val comesBackAsTheNextShape: Boolean = true,
     /**
      * Which thrown shape each conjured bolt is, on a sheet that keeps them
      * among the thrown things; empty where they sit apart, at the rectangles
@@ -109,16 +116,24 @@ data class ItemShapes(
      */
     fun locate(bolt: ConjuredBolt, smaller: Int): Cps.ThrownShape {
         val shape = bolts[bolt] ?: return Cps.ThrownShape(bolt.x, bolt.y, bolt.width, bolt.height)
-        val x = (shape / perColumn) * SMALL_WIDTH
-        val y = (shape % perColumn) * rowHeight
-        if (smaller == 0) return Cps.ThrownShape(x, y, SMALL_WIDTH, FULL_HEIGHT)
-        val copy = (smaller - 1).coerceAtMost(SMALLEST_COPY)
-        return Cps.ThrownShape(x, y + copyBelow(copy), SMALL_WIDTH - 8 - copy * 8, copyHeight(copy))
+        return thrownShape(shape, smaller)
     }
 
     /** How many steps smaller a bolt cut by [locate] is than it will be drawn. */
     fun stillToShrink(bolt: ConjuredBolt, steps: ScaleSteps): ScaleSteps =
         if (bolt in bolts) ScaleSteps(0) else steps
+
+    /**
+     * Where thrown shape [shape] is on its sheet, [smaller] steps down where
+     * the sheet keeps smaller copies; the shape itself where it does not.
+     */
+    fun thrownShape(shape: Int, smaller: Int = 0): Cps.ThrownShape {
+        val x = (shape / perColumn) * SMALL_WIDTH
+        val y = (shape % perColumn) * rowHeight
+        if (smaller == 0 || !preScaled) return Cps.ThrownShape(x, y, SMALL_WIDTH, FULL_HEIGHT)
+        val copy = (smaller - 1).coerceAtMost(SMALLEST_COPY)
+        return Cps.ThrownShape(x, y + copyBelow(copy), SMALL_WIDTH - 8 - copy * 8, copyHeight(copy))
+    }
 
     private fun copyBelow(copy: Int) = FULL_HEIGHT + copy * COPY_SPACING
 
@@ -160,7 +175,23 @@ data class ItemShapes(
             preScaled = true,
             redSplatY = 144,
             greenSplatY = 168,
-            inFlight = emptyList(),
+            // A spear, a dart, a dagger and an arrow. The two entries past the
+            // last item shape name the second dart and the upright dagger on
+            // the sheet, and nothing reaches them.
+            inFlight = listOf(
+                NONE, NONE, NONE, 0x00, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, 0x01,
+                NONE, NONE, 0x03, NONE, 0x05, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                0x04, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, 0x02, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+                NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+            ),
+            comesBackAsTheNextShape = false,
             bolts = mapOf(
                 ConjuredBolt.LIKE_AN_ARROW to 5,
                 ConjuredBolt.LIKE_FIRE to 6,

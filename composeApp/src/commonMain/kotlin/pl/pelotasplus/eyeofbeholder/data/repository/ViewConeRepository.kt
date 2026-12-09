@@ -774,8 +774,16 @@ class ViewConeRepositoryImpl(
 
                 val (over, shrunk) = seenOver(flying, direction, square, ScaleSteps(NEAREST_DIM - dim))
                     ?: return@forEach
-                inTheAir(flying, what, direction, thrownIcons, smallIcons, largeIcons)?.let {
-                    viewPort.drawInFlight(it.shape, square, shrunk, over = over, mirrored = it.mirrored)
+                inTheAir(flying, what, direction, thrownIcons, smallIcons, largeIcons, shrunk)?.let {
+                    viewPort.drawInFlight(
+                        it.shape,
+                        square,
+                        scaleSteps = if (itemShapes.preScaled) ScaleSteps(0) else shrunk,
+                        over = over,
+                        mirrored = it.mirrored,
+                        fadeSteps = itemShapes.fadeFor(shrunk),
+                        evenColumnsOnly = itemShapes.preScaled,
+                    )
                 }
             }
     }
@@ -861,15 +869,18 @@ class ViewConeRepositoryImpl(
         thrown: Cps?,
         small: Cps,
         large: Cps,
+        steps: ScaleSteps,
     ): InTheAir? {
         val comingBack = when (flying.going) {
             facing -> false
             facing.turnedBy(HALF_TURN) -> true
             else -> null
         }
+        // On a sheet with smaller copies the picture is cut at its size here.
+        val smaller = if (itemShapes.preScaled) steps.value else 0
 
         if (comingBack != null && thrown != null) {
-            Cps.inFlightShapeOf(what.icon, comingBack, itemShapes)?.let { where ->
+            Cps.inFlightShapeOf(what.icon, comingBack, itemShapes, smaller)?.let { where ->
                 return InTheAir(
                     shape = thrown.cut(where.x, where.y, where.w, where.h),
                     mirrored = flying.onTheRightOfItsWay,

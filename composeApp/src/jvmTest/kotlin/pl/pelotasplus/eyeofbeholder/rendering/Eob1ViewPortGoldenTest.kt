@@ -9,7 +9,10 @@ import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.DoorIndex
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Item
+import pl.pelotasplus.eyeofbeholder.data.model.ItemIconId
+import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
 import pl.pelotasplus.eyeofbeholder.data.model.Location
+import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.Maz
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterSpell
 import pl.pelotasplus.eyeofbeholder.data.model.Projectile
@@ -145,6 +148,41 @@ class Eob1ViewPortGoldenTest {
         checkGolden("eob1-bolt-fireball-burst", "LEVEL1.INF", 14, 16, Direction.NORTH, bursting = listOf(burst))
     }
 
+    @Test
+    fun `a dagger thrown away one square off`() = checkGolden(
+        "eob1-thrown-dagger-going", "LEVEL1.INF", 14, 16, Direction.NORTH,
+        items = theDungeon, inFlight = thrown(DAGGER, Location(14, 15), going = Direction.NORTH),
+    )
+
+    @Test
+    fun `a dagger coming back one square off`() = checkGolden(
+        "eob1-thrown-dagger-coming", "LEVEL1.INF", 14, 16, Direction.NORTH,
+        items = theDungeon, inFlight = thrown(DAGGER, Location(14, 15), going = Direction.SOUTH),
+    )
+
+    @Test
+    fun `an arrow going away two squares off`() = checkGolden(
+        "eob1-thrown-arrow-far", "LEVEL1.INF", 14, 17, Direction.NORTH,
+        items = theDungeon, inFlight = thrown(ARROW, Location(14, 15), going = Direction.NORTH),
+    )
+
+    @Test
+    fun `a dagger crossing the view`() = checkGolden(
+        "eob1-thrown-dagger-across", "LEVEL1.INF", 14, 16, Direction.NORTH,
+        items = theDungeon, inFlight = thrown(DAGGER, Location(14, 15), going = Direction.EAST),
+    )
+
+    /** The first thing in the dungeon drawn with [icon], in the air over [at]. */
+    private fun thrown(icon: ItemIconId, at: Location, going: Direction) = listOf(
+        Projectile(
+            what = ItemIndex(theDungeon.indexOfFirst { it.icon == icon }),
+            at = at,
+            place = SquarePlace.NORTH_WEST,
+            going = going,
+            thrownBy = Projectile.Thrower.AChampion(PartySlot(0)),
+        ),
+    )
+
     private fun aBolt(spell: MonsterSpell, x: Int, y: Int) = listOf(
         Projectile(
             what = null,
@@ -234,5 +272,10 @@ class Eob1ViewPortGoldenTest {
     private companion object {
         /** Far enough into a burst that its sparks have spread and not yet fallen. */
         const val BURNING_FOR = 12
+
+        val DAGGER = ItemIconId(15)
+        val ARROW = ItemIconId(16)
     }
+
+    private val theDungeon by lazy { dungeonItems() }
 }
