@@ -199,19 +199,22 @@ data class GameState(
      * until it comes back, and a chain that leads nowhere stops the count
      * rather than running away with it.
      */
-    fun stackedIn(slot: ItemIndex): Int {
-        if (!slot.isSomething) return 0
+    fun stackedIn(slot: ItemIndex): Int = ringFrom(slot).size
+
+    /** The items stacked in [slot], the one it names first; see [stackedIn]. */
+    fun ringFrom(slot: ItemIndex): List<ItemIndex> {
+        if (!slot.isSomething) return emptyList()
 
         var at = slot.value
-        var counted = 0
+        val ring = mutableListOf<ItemIndex>()
 
-        while (counted <= items.size) {
-            val item = items.getOrNull(at) ?: return counted
-            counted++
+        while (ring.size <= items.size) {
+            val item = items.getOrNull(at) ?: return ring
+            ring += ItemIndex(at)
             at = item.prev
-            if (at == slot.value) return counted
+            if (at == slot.value) return ring
         }
-        return counted
+        return ring
     }
 
     /** What is being held, if anything. */
@@ -254,6 +257,28 @@ data class GameState(
                 if (at == what.value) item.copy(location = Item.NOWHERE) else item
             },
         ).carrying(champion, slot, ItemIndex(ItemIndex.NOTHING))
+    }
+
+    /**
+     * The world with what lies on [at] known for what it is, and with the
+     * party standing there, everything the champions carry, every arrow in a
+     * quiver too. What is on the pointer is no champion's, and stays unknown.
+     */
+    fun identifiedAt(level: Int, at: Location): GameState {
+        val carried = if (party.position != at) emptySet() else champions.indices
+            .mapNotNull { championIn(PartySlot(it)) }
+            .flatMap { who ->
+                who.carrying.filter(ItemIndex::isSomething) + ringFrom(who.holding(CarrySlot.QUIVER))
+            }
+            .map(ItemIndex::value)
+            .toSet()
+
+        return copy(
+            items = items.mapIndexed { index, item ->
+                val lying = item.exists && item.level == level && item.location == at
+                if (lying || index in carried) item.named() else item
+            },
+        )
     }
 
     /**

@@ -102,11 +102,41 @@ class Eob1ScriptRulesTest {
     }
 
     @Test
-    fun `identify is reported, not faked`() = runBlocking {
-        val run = ran(IdentifyItems)
-        assertEquals(1, run.notes.size)
-        assertEquals(world.items, run.world.items)
+    fun `identifying names what lies on its square and nothing the party carry elsewhere`() = runBlocking {
+        val there = Location(24, 4)
+        val before = unknown.itemLandedAt(aSmallThing, level = 1, at = there, place = SquarePlace.NORTH_WEST)
+        val run = ran(IdentifyItems(there), from = before)
+
+        assertTrue(run.notes.isEmpty())
+        assertEquals(listOf(aSmallThing), run.world.items.indices.filter { run.world.items[it].identified }.map(::ItemIndex))
     }
+
+    /** The quiver is a ring of arrows, every one named; what is on the pointer is no champion's. */
+    @Test
+    fun `identifying where the party stand names all they carry, but not what is held`() = runBlocking {
+        val carried = unknown.champions.filter { it.inTheParty }.flatMap { it.carrying.filter(ItemIndex::isSomething) }
+        val (first, second) = things.filter { it !in carried.map(ItemIndex::value) }.take(2)
+        val ring = unknown.copy(
+            items = unknown.items.mapIndexed { at, item ->
+                when (at) {
+                    first -> item.copy(prev = second)
+                    second -> item.copy(prev = first)
+                    else -> item
+                }
+            },
+        ).carrying(PartySlot(0), CarrySlot.QUIVER, ItemIndex(first))
+        val held = things.first { it !in carried.map(ItemIndex::value) && it != first && it != second }
+        val before = ring.copy(inHand = ItemIndex(held))
+
+        val after = ran(IdentifyItems(here), from = before).world
+
+        val named = after.items.indices.filter { after.items[it].identified }.toSet()
+        assertEquals(emptySet(), carried.map(ItemIndex::value).toSet() + first + second - named)
+        assertTrue(held !in named)
+    }
+
+    /** Every thing in the world, none of them known for what it is. */
+    private val unknown = world.copy(items = world.items.map { it.copy(flags = it.flags and IDENTIFIED.inv()) })
 
     @Test
     fun `a thief takes a small thing from the off hand to the square`() = runBlocking {
@@ -168,6 +198,11 @@ class Eob1ScriptRulesTest {
         val run = ran(anyone, from = holding(offHand to aSmallThing), dice = rolling(slot = 1, champion = 4))
 
         assertEquals(stash, run.world.item(aSmallThing)!!.location)
+    }
+
+    private companion object {
+        /** An item's identified bit, from the layout of ITEM.DAT. */
+        const val IDENTIFIED = 0x40
     }
 
     private val stash = Location(7, 15)

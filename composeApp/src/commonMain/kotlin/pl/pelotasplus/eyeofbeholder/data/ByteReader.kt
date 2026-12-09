@@ -95,6 +95,12 @@ class ByteReader(private val bytes: UByteArray) {
         }
     }
 
+    /** What [read] makes of the bytes ahead, leaving them to be read again. */
+    fun <T> peek(read: (ByteReader) -> T): T {
+        val from = offset
+        return read(this).also { offset = from }
+    }
+
     fun skip(count: Int) {
         check(offset + count <= bytes.size) { "Skip past end of buffer" }
         offset += count

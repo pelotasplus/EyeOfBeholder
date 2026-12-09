@@ -44,7 +44,7 @@ fun ScriptToken.inWords(): String = when (this) {
     is SpecialEvent -> specialEventInWords()
     is GiveExperience -> "give the party ${points.count} experience"
     is StealItem -> "take something from ${from?.let { "champion ${it.index}" } ?: "anyone"} to ${to.xy}"
-    IdentifyItems -> "identify what the party carry"
+    is IdentifyItems -> "identify what lies at ${at.xy}, and what the party carry if they stand there"
     is NoOp -> "nothing (byte $byte)"
 }
 

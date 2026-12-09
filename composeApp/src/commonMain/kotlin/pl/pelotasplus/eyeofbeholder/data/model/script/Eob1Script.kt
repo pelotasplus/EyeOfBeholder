@@ -90,7 +90,7 @@ object Eob1Script {
         0xEA -> newItem(reader)
         0xE9 -> Launcher.read(reader)
         0xE8 -> Turn.read(reader)
-        0xE7 -> IdentifyItems
+        0xE7 -> IdentifyItems.read(reader)
         0xE6 -> Encounter.read(reader)
         else -> NoOp(op)
     }

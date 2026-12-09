@@ -127,13 +127,18 @@ class Eob1ScriptsTest {
     }
 
     /**
-     * Identifying takes no bytes, so the square written after it is read as
-     * two bytes that are no command, and passed over.
+     * Identifying reads its square without taking the bytes, so they are read
+     * again as two bytes that are no command, and passed over.
      */
     @Test
     fun `a byte that is no command is skipped`() {
         assertEquals(
-            listOf(IdentifyItems, NoOp(0x98), NoOp(0x00), Sound(soundId = 80, location = Location(24, 4))),
+            listOf(
+                IdentifyItems(Location(24, 4)),
+                NoOp(0x98),
+                NoOp(0x00),
+                Sound(soundId = 80, location = Location(24, 4)),
+            ),
             level(4).script.from(0x17F3).take(4),
         )
     }
