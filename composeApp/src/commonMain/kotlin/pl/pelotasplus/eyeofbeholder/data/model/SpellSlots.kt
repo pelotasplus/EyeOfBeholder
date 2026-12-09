@@ -139,8 +139,8 @@ data class BookPosition(val page: Int = 0, val scrolledBy: Int = 0, val line: In
  * The mage spells a champion's book holds, as a saved game writes them: one
  * bit a spell, the lowest bit the first on the list.
  */
-fun mageSpellsWrittenIn(bits: Long): Set<Spell> =
+fun mageSpellsWrittenIn(bits: Long, list: SpellList = SpellList.EOB2): Set<Spell> =
     (0 until Long.SIZE_BITS)
         .filter { (bits shr it) and 1L == 1L }
-        .mapNotNull { Discipline.MAGE.spellNumbered(it + 1) }
+        .mapNotNull { Discipline.MAGE.spellNumbered(it + 1, list) }
         .toSet()

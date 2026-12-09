@@ -866,6 +866,10 @@ data class GameState(
         return made.world.copy(inHand = made.slot)
     }
 
+    /** A copy of [copyOf] made to be carried, for the caller to put in somebody's pack. */
+    fun itemCopiedToCarry(copyOf: ItemIndex): Made? =
+        copyOf(copyOf) { it.copy(location = Item.CARRIED, level = Item.CARRIED_LEVEL) }
+
     /**
      * Puts what is being held onto the stack that [head] names the top of,
      * and leaves the hand empty.
