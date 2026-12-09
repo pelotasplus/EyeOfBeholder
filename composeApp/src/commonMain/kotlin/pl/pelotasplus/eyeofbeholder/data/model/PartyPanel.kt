@@ -218,16 +218,15 @@ fun Cps.portrait(id: PortraitId): Cps.ItemIcon = cut(
  * The face of whoever is in a slot, from whichever sheet keeps it.
  *
  * A champion the player made counts from zero across the sheet the maker drew
- * from. Somebody met in the dungeon counts backwards from -1 along the top row
- * of a sheet of their own, which is how a face nobody chose is told from one
- * that was chosen.
+ * from. Somebody met in the dungeon counts backwards from -1 along a row of
+ * [met], which is how a face nobody chose is told from one that was chosen.
  */
-fun faceOf(id: PortraitId, made: Cps, met: Cps?): Cps.ItemIcon? = when {
+fun faceOf(id: PortraitId, made: Cps, met: Cps?, metFaces: MetFaces): Cps.ItemIcon? = when {
     id.value >= 0 -> made.portrait(id)
     met == null -> null
     else -> met.cut(
         x = (-(id.value + 1)) * PORTRAIT_SIZE,
-        y = 0,
+        y = metFaces.top,
         w = PORTRAIT_SIZE,
         h = PORTRAIT_SIZE,
     )

@@ -43,6 +43,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.SparksOverTheParty
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterPose
 import pl.pelotasplus.eyeofbeholder.data.model.NpcId
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.NpcMeeting
 import pl.pelotasplus.eyeofbeholder.data.model.WallByte
 import pl.pelotasplus.eyeofbeholder.data.model.WallSide
@@ -1875,7 +1876,7 @@ class ViewPortGoldenTest {
             menu = menu,
             party = saved?.party.orEmpty(),
             portraits = if (withTheParty) cps.loadCps("CHARGENA.CPS").getOrThrow() else null,
-            metPortraits = if (withTheParty) cps.loadCps(NpcMeeting.FACES).getOrThrow() else null,
+            metPortraits = if (withTheParty) cps.loadCps(GameTitle.EOB2.playField.metFaces.sheet).getOrThrow() else null,
             carrying = { slot -> world?.item(slot) },
             book = book,
             bookResting = bookResting,
@@ -2146,7 +2147,7 @@ class ViewPortGoldenTest {
             direction = Direction.NORTH,
             party = party,
             portraits = cps.loadCps("CHARGENA.CPS").getOrThrow(),
-            metPortraits = cps.loadCps(NpcMeeting.FACES).getOrThrow(),
+            metPortraits = cps.loadCps(GameTitle.EOB2.playField.metFaces.sheet).getOrThrow(),
             carrying = { slot -> world.item(slot) },
             recovering = { whose, hand -> (whose.index to hand.index) in swung },
             charged = { whose, hand -> world.running.chargeOn(whose, hand)?.looksLike },
@@ -3589,7 +3590,7 @@ class ViewPortGoldenTest {
             direction = Direction.NORTH,
             party = saved?.party.orEmpty(),
             portraits = if (withTheParty) cps.loadCps("CHARGENA.CPS").getOrThrow() else null,
-            metPortraits = if (withTheParty) cps.loadCps(NpcMeeting.FACES).getOrThrow() else null,
+            metPortraits = if (withTheParty) cps.loadCps(GameTitle.EOB2.playField.metFaces.sheet).getOrThrow() else null,
             carrying = { slot -> world?.item(slot) },
             dialogue = DialogueScene.layout(
                 frame = cps.loadCps("BORDER.CPS").getOrThrow(),

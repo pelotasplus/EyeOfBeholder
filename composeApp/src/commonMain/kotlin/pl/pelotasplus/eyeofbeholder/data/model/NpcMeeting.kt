@@ -398,9 +398,6 @@ data class NpcMeeting(
         /** The sheet every one of them is cut from while they speak. */
         const val SHEET = "OUTTAKE.CPS"
 
-        /** And the one their face is cut from once they are in the party. */
-        const val FACES = "OUTPORTS.CPS"
-
         /** The two answers, which belong to no level either. */
         const val YES = "yes"
         const val NO = "no"

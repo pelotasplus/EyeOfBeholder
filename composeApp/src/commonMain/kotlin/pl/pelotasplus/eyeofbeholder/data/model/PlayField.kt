@@ -146,7 +146,7 @@ class PlayField(
         )
 
         portraits?.let { faces ->
-            val face = faceOf(sheet.champion.portrait, faces, metPortraits) ?: return@let
+            val face = faceOf(sheet.champion.portrait, faces, metPortraits, fieldLayout.metFaces) ?: return@let
             val colours = (if (sheet.champion.portrait.value < 0) metPortraits else faces)
                 ?.palette ?: palette
             for (y in 0 until face.h) {
@@ -713,7 +713,7 @@ class PlayField(
             }
         } else {
             portraits?.let { sheet ->
-                val face = faceOf(champion.portrait, sheet, metPortraits) ?: return@let
+                val face = faceOf(champion.portrait, sheet, metPortraits, fieldLayout.metFaces) ?: return@let
                 val colours = (if (champion.portrait.value < 0) metPortraits else sheet)
                     ?.palette ?: palette
 

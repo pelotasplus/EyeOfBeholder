@@ -7,9 +7,14 @@ import pl.pelotasplus.eyeofbeholder.data.model.BookPosition
 import pl.pelotasplus.eyeofbeholder.data.model.CampMenu
 import pl.pelotasplus.eyeofbeholder.data.model.CharacterSheet
 import pl.pelotasplus.eyeofbeholder.data.model.Discipline
+import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
+import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.OpenSheet
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
+import pl.pelotasplus.eyeofbeholder.data.model.PartyState
+import pl.pelotasplus.eyeofbeholder.data.model.StartingParty
+import pl.pelotasplus.eyeofbeholder.data.model.madeReady
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
 import pl.pelotasplus.eyeofbeholder.data.model.Spell
 import pl.pelotasplus.eyeofbeholder.data.model.SpellBook
@@ -56,6 +61,15 @@ class Eob1ScreensGoldenTest {
     fun `a champion's stats`() =
         Goldens.check("eob1-character-sheet-stats", screen(sheetOf = 1, page = CharacterSheet.Page.STATS))
 
+    /** Somebody met wears a face from the first game's own sheet of them. */
+    @Test
+    fun `Taghor fifth in the party`() =
+        Goldens.check("eob1-party-panel-taghor", screen(withTaghor = true))
+
+    @Test
+    fun `Taghor's belongings`() =
+        Goldens.check("eob1-character-sheet-taghor", screen(withTaghor = true, sheetOf = 4))
+
     /** Laurann's book: two magic missiles and a shield ready, the shield picked. */
     private val laurannsBook = SpellBook(
         PartySlot(3),
@@ -82,6 +96,7 @@ class Eob1ScreensGoldenTest {
         sheetOf: Int? = null,
         page: CharacterSheet.Page = CharacterSheet.Page.BELONGINGS,
         book: SpellBook? = null,
+        withTaghor: Boolean = false,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -103,7 +118,19 @@ class Eob1ScreensGoldenTest {
         )
         val sublevel = repository.loadLevel(game.startingLevel).getOrThrow().subLevels.single()
         val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
-        val party = eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
+        val starting = eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
+        val party = if (!withTaghor) starting else {
+            val world = GameState(
+                party = PartyState(game.startingAt, game.startingFacing),
+                champions = starting.champions,
+                items = starting.items,
+            )
+            val taghor = world.madeReady(Eob1Npc.TAGHOR, types)
+            StartingParty(
+                champions = starting.champions.toMutableList().also { it[4] = taghor.champion },
+                items = taghor.world.items,
+            )
+        }
 
         val viewPort = repository.renderPosition(
             items = party.items,
@@ -135,6 +162,7 @@ class Eob1ScreensGoldenTest {
             menu = menu,
             party = champions,
             portraits = cps.loadCps("CHARGENA.CPS").getOrThrow(),
+            metPortraits = cps.loadCps(game.playField.metFaces.sheet).getOrThrow(),
             carrying = { party.items.getOrNull(it.value) },
             sheet = sheetOf?.let { slot ->
                 val champion = party.champions[slot]

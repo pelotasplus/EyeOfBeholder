@@ -1228,9 +1228,9 @@ class ViewConeDebugViewModel(
                 .onSuccess { portraits = it }
                 .onFailure { Logger.e(it) { "Error while loading $PORTRAITS_CPS" } }
 
-            cpsRepository.loadCps(MET_PORTRAITS_CPS)
+            cpsRepository.loadCps(game.playField.metFaces.sheet)
                 .onSuccess { metPortraits = it }
-                .onFailure { Logger.e(it) { "Error while loading $MET_PORTRAITS_CPS" } }
+                .onFailure { Logger.e(it) { "Error while loading ${game.playField.metFaces.sheet}" } }
             cpsRepository.loadCps(INVENTORY_CPS)
                 .onSuccess { invent = it }
                 .onFailure { Logger.e(it) { "Error while loading $INVENTORY_CPS" } }
@@ -6782,9 +6782,6 @@ class ViewConeDebugViewModel(
         /** The bigger one the interface is set in. */
         private const val MENU_FONT = "FONT8.FNT"
         private const val PORTRAITS_CPS = "CHARGENA.CPS"
-
-        /** The faces of the people the dungeon holds, rather than made ones. */
-        private const val MET_PORTRAITS_CPS = "OUTPORTS.CPS"
         private const val INVENTORY_CPS = "INVENT.CPS"
 
         /** Carried items are drawn from a sheet of their own, not the floor's. */

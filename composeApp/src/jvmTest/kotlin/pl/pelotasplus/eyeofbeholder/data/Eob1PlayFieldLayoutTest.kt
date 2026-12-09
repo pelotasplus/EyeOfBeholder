@@ -1,12 +1,17 @@
 package pl.pelotasplus.eyeofbeholder.data
 
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
+import pl.pelotasplus.eyeofbeholder.data.model.Cps
+import pl.pelotasplus.eyeofbeholder.data.model.PaletteIndex
+import pl.pelotasplus.eyeofbeholder.data.model.PortraitId
+import pl.pelotasplus.eyeofbeholder.data.model.faceOf
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.Font
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** What the screen round the view does differently in the first game, past how it looks. */
@@ -29,6 +34,25 @@ class Eob1PlayFieldLayoutTest {
         assertEquals(285 to 31, button.left to button.width)
         assertTrue(button.contains(315, 190))
         assertFalse(button.contains(284, 190))
+    }
+
+    @Test
+    fun `a face met in the dungeon is cut from each game's own row`() {
+        val rows = Cps("ROWS", 320, 200, List(320 * 200) { PaletteIndex(it / 320) })
+        val columns = Cps("COLUMNS", 320, 200, List(320 * 200) { PaletteIndex(it % 320) })
+        val made = Cps("MADE", 320, 200, List(320 * 200) { PaletteIndex(0) })
+
+        fun seventh(met: Cps, game: GameTitle) =
+            assertNotNull(faceOf(PortraitId(-7), made, met, game.playField.metFaces))
+
+        val byRow = seventh(rows, GameTitle.EOB1)
+        val byColumn = seventh(columns, GameTitle.EOB1)
+        assertEquals(32 to 32, byRow.w to byRow.h)
+        assertEquals(160 to 191, byRow.pixels.first().value to byRow.pixels.last().value)
+        assertEquals(192 to 223, byColumn.pixels.first().value to byColumn.pixels.last().value)
+        assertEquals(0 to 31, seventh(rows, GameTitle.EOB2).let { it.pixels.first().value to it.pixels.last().value })
+        assertEquals("OUTTAKE.CPS", GameTitle.EOB1.playField.metFaces.sheet)
+        assertEquals("OUTPORTS.CPS", GameTitle.EOB2.playField.metFaces.sheet)
     }
 
     /** Turned to stone is trouble the second game reddens a name for, and the first does not. */

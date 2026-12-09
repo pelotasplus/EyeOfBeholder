@@ -25,6 +25,7 @@ data class PlayFieldLayout(
     val nameReddens: NameReddens,
     val unseenFace: UnseenFace,
     val book: SpellBookLayout,
+    val metFaces: MetFaces,
 ) {
     companion object {
         val EOB1 = PlayFieldLayout(
@@ -41,6 +42,7 @@ data class PlayFieldLayout(
             nameReddens = NameReddens.POISONED_OR_PARALYSED,
             unseenFace = UnseenFace.BLACKED_OUT,
             book = SpellBookLayout.EOB1,
+            metFaces = MetFaces(sheet = "OUTTAKE.CPS", top = 160),
         )
 
         val EOB2 = PlayFieldLayout(
@@ -57,9 +59,16 @@ data class PlayFieldLayout(
             nameReddens = NameReddens.IN_ANY_TROUBLE,
             unseenFace = UnseenFace.FADED,
             book = SpellBookLayout.EOB2,
+            metFaces = MetFaces(sheet = "OUTPORTS.CPS", top = 0),
         )
     }
 }
+
+/**
+ * Where the faces of people met in the dungeon are kept: one row of them,
+ * [top] pixels down [sheet], the first face at the left.
+ */
+data class MetFaces(val sheet: String, val top: Int)
 
 /**
  * The button that reads a page of words on: where it sits in the strip below
