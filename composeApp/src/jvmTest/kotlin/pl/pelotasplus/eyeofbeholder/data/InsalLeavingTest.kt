@@ -7,6 +7,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.HitPoints
 import pl.pelotasplus.eyeofbeholder.data.model.Item
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIconId
@@ -85,7 +86,7 @@ class InsalLeavingTest {
 
     @Test
     fun `a party of five loses him, with the gap behind them`() {
-        val after = assertNotNull(world(listOf(insal) + four).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        val after = assertNotNull(world(listOf(insal) + four).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
 
         assertFalse(after.champions.any { it.inTheParty && it.name == "Insal" })
         assertTrue(after.champions.take(4).all { it.inTheParty }, "the front was left with a hole")
@@ -93,15 +94,15 @@ class InsalLeavingTest {
 
     @Test
     fun `a party of four keeps him`() {
-        assertNull(world(listOf(insal) + four.take(3)).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        assertNull(world(listOf(insal) + four.take(3)).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
     }
 
     @Test
     fun `he has to be there, and able to walk`() {
-        assertNull(world(four + someone("P5")).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        assertNull(world(four + someone("P5")).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
 
         val dead = insal.copy(hitPoints = HitPoints(Champion.BEYOND_RAISING, 39))
-        assertNull(world(listOf(dead) + four).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        assertNull(world(listOf(dead) + four).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
     }
 
     @Test
@@ -115,7 +116,7 @@ class InsalLeavingTest {
                 held(31, 50), held(31, -1), // the fourth is past his limit; -1 he never wants
                 held(39, 1), held(39, 2), // only worth exactly 1
                 held(47, 0),
-            ).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random),
+            ).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random),
         )
 
         assertEquals(
@@ -128,7 +129,7 @@ class InsalLeavingTest {
     fun `no type 1 means a type 2 goes instead`() {
         val party = listOf(insal, someone("A", 1, 2)) + four.take(3)
         val after = assertNotNull(
-            world(party, held(1, 0), held(2, 2)).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random),
+            world(party, held(1, 0), held(2, 2)).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random),
         )
 
         assertEquals(listOf(1), after.carriedTypes())
@@ -137,7 +138,7 @@ class InsalLeavingTest {
     @Test
     fun `what he owned stays, and a note lies at their feet`() {
         val his = insal.copy(carrying = CarrySlot.NOTHING_IN_ANY.toMutableList().also { it[0] = ItemIndex(1) })
-        val after = assertNotNull(world(listOf(his) + four, held(1, 5)).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        val after = assertNotNull(world(listOf(his) + four, held(1, 5)).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
 
         val onTheFloor = after.items.filter { it.exists && it.location == here && it.level == 3 }
         assertEquals(setOf(1, 36), onTheFloor.map { it.type.value }.toSet())
@@ -148,7 +149,7 @@ class InsalLeavingTest {
     fun `he clears two flags and not the one saying he joined`() {
         val before = world(listOf(insal) + four)
             .globalFlagSet(FlagBit(1)).globalFlagSet(FlagBit(2)).globalFlagSet(FlagBit(6))
-        val after = assertNotNull(before.insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        val after = assertNotNull(before.insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
 
         assertFalse(after.isGlobalFlagSet(FlagBit(1)))
         assertFalse(after.isGlobalFlagSet(FlagBit(2)))
@@ -159,17 +160,24 @@ class InsalLeavingTest {
     fun `he waits for a rest of more than four hours`() {
         val party = world(listOf(insal) + four)
 
-        assertNull(party.insalGoneInTheNight(4, 3, Dice.random))
-        assertNotNull(party.insalGoneInTheNight(5, 3, Dice.random))
+        assertNull(party.insalGoneInTheNight(GameTitle.EOB2, 4, 3, Dice.random))
+        assertNotNull(party.insalGoneInTheNight(GameTitle.EOB2, 5, 3, Dice.random))
     }
 
     @Test
     fun `from the back row of a full party he leaves his gap`() {
         val six = four + insal + someone("Last")
-        val after = assertNotNull(world(six).insalGoneInTheNight(LONG_ENOUGH, 3, Dice.random))
+        val after = assertNotNull(world(six).insalGoneInTheNight(GameTitle.EOB2, LONG_ENOUGH, 3, Dice.random))
 
         assertFalse(after.champions[4].inTheParty)
         assertEquals("Last", after.champions[5].name)
+    }
+
+    @Test
+    fun `nobody leaves a first-game party in the night`() {
+        val anya = insal.copy(name = "Anya")
+
+        assertNull(world(listOf(anya) + four).insalGoneInTheNight(GameTitle.EOB1, LONG_ENOUGH, 3, Dice.random))
     }
 
     private companion object {

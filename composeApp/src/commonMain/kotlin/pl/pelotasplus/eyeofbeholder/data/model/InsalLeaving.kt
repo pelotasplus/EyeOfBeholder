@@ -4,15 +4,17 @@ import pl.pelotasplus.eyeofbeholder.data.model.script.ItemOverrides
 
 /**
  * The world after Insal has robbed a party of five or more and gone, or null
- * if he is not there to do it or [hours] of rest did not give him the chance.
+ * if he is not there to do it, [hours] of rest did not give him the chance,
+ * or [game] is not his.
  * What he owned he leaves on the floor; what he takes is the party's.
  *
  * The flags and the stripping table are data and cannot be worked out. The
  * two flags are the second floor's, not the one recording that he joined;
  * nothing about him explains them, so do not tidy them away.
  */
-fun GameState.insalGoneInTheNight(hours: Int, level: Int, dice: Dice): GameState? {
-    if (hours <= HOURS_BEFORE_HE_LEAVES) return null
+fun GameState.insalGoneInTheNight(game: GameTitle, hours: Int, level: Int, dice: Dice): GameState? {
+    // A first-game joiner can carry his portrait number, and none of them leaves.
+    if (game != GameTitle.EOB2 || hours <= HOURS_BEFORE_HE_LEAVES) return null
 
     val insal = champions.indexOfFirst {
         it.canSpeak && it.portrait == NpcMeeting.joiningAs(NpcId(0))?.portrait

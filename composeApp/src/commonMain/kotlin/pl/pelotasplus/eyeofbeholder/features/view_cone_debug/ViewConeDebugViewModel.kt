@@ -2274,7 +2274,7 @@ class ViewConeDebugViewModel(
 
         showMenu(CampMenu.camp())
         val level = _state.value.inf?.let { levelNumber(it.name) }
-        val robbed = level?.let { _state.value.game.insalGoneInTheNight(hours, it, Dice.random) }
+        val robbed = level?.let { _state.value.game.insalGoneInTheNight(game, hours, it, Dice.random) }
         if (robbed != null) _state.update { it.copy(game = robbed) }
 
         if (robbed != null) {
