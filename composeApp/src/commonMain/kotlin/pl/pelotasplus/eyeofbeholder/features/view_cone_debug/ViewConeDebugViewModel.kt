@@ -5267,6 +5267,9 @@ class ViewConeDebugViewModel(
             } else if (spell.freesTheHeld) {
                 _state.update { it.copy(game = it.game.heldFreed()) }
                 drawViewPort()
+            } else if (spell.dispelsTheParty) {
+                _state.update { it.copy(game = it.game.spellsDispelledOnEveryone()) }
+                drawViewPort()
             } else if (spell.namesWhatIsHeld) {
                 _state.update { it.copy(game = it.game.heldThingsNamed(whose)) }
                 drawViewPort()

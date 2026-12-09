@@ -331,6 +331,29 @@ class WhatQaModeDoesTest {
         field.until("the spell to settle") { slowed() }
     }
 
+    /** A dispel magic ends what runs on every champion, not only on whoever cast it. */
+    @Test
+    fun `a dispel magic ends the party's own spells`() = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        delay(THE_OPENING)
+        assertNull(field.viewModel.setUp(QaSetup.Poison(ANOTHER)))
+
+        fun slowed() = requireNotNull(field.viewModel.inspection()).running.toString().contains("slow poison", ignoreCase = true)
+
+        field.read(Spell.SLOW_POISON, by = THE_CLERIC)
+        assertNull(field.viewModel.act(AgentAction.CastOn(champion = ANOTHER)))
+        field.until("the spell to settle") { slowed() }
+        // what the cleric held went onto the pointer for the scroll
+        assertNull(field.viewModel.act(AgentAction.TakeHand(champion = THE_CLERIC, hand = 0)))
+
+        field.until("the casting to be over") {
+            field.viewModel.observation()?.party?.get(THE_CLERIC)?.hands?.first()?.contains("recovering") == false
+        }
+
+        field.read(Spell.DISPEL_MAGIC, by = THE_MAGE)
+        field.until("the slow poison to be dispelled") { !slowed() }
+    }
+
     /**
      * The venom's live clock, held still until the spell is on: its first bite
      * takes the unslowed champion and passes over the slowed one.

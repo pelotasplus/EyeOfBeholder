@@ -110,6 +110,12 @@ enum class Spell(
     val freesTheHeld: Boolean = false,
 
     /**
+     * Whether it ends the spells on every champion, where a game does not lay
+     * it on one instead — see [SpellRules.dispelIsLaidOnOne].
+     */
+    val dispelsTheParty: Boolean = false,
+
+    /**
      * Whether it frames the box of whoever is under it in yellow.
      *
      * Not worked out from what the spell does, because the four that do it
@@ -373,7 +379,7 @@ enum class Spell(
             thrownOff = null,
         ),
     ),
-    DISPEL_MAGIC(12, "dispel magic", TrackIndex(97), throwsSparks = true),
+    DISPEL_MAGIC(12, "dispel magic", TrackIndex(97), throwsSparks = true, dispelsTheParty = true),
     FIREBALL(
         13,
         "fireball",
@@ -619,7 +625,7 @@ enum class Spell(
         sparksOverTheParty = true,
         feedsThemAll = true,
     ),
-    A_CLERICS_DISPEL_MAGIC(44, "dispel magic", TrackIndex(97), throwsSparks = true),
+    A_CLERICS_DISPEL_MAGIC(44, "dispel magic", TrackIndex(97), throwsSparks = true, dispelsTheParty = true),
     /**
      * A vestment woven over whoever prayed for it, for two and a half
      * minutes a level — the longest of the three that hold an armour class,

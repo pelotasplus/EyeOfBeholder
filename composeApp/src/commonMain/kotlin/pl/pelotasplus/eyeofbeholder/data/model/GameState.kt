@@ -2189,6 +2189,12 @@ data class GameState(
         }
     }
 
+    /** [spellsDispelledOn] every champion in the party. */
+    fun spellsDispelledOnEveryone(): GameState =
+        champions.indices.map(::PartySlot)
+            .filter { championIn(it) != null }
+            .fold(this) { world, whom -> world.spellsDispelledOn(whom) }
+
     /**
      * The curse lifted from everything [whom] carries: every slot, pack and
      * worn alike, not only the hands it holds a thing in. A cursed thing in
