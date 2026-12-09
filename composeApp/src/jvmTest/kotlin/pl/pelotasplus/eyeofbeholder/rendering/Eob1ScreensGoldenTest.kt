@@ -3,16 +3,22 @@ package pl.pelotasplus.eyeofbeholder.rendering
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.RecordingStage
 import pl.pelotasplus.eyeofbeholder.data.model.BookPosition
 import pl.pelotasplus.eyeofbeholder.data.model.CampMenu
 import pl.pelotasplus.eyeofbeholder.data.model.CharacterSheet
+import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
+import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Discipline
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.LevelScriptRunner
+import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.OpenSheet
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
+import pl.pelotasplus.eyeofbeholder.data.model.ScriptEvent
 import pl.pelotasplus.eyeofbeholder.data.model.StartingParty
 import pl.pelotasplus.eyeofbeholder.data.model.madeReady
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
@@ -24,6 +30,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ItemTypesRepositoryImpl
@@ -90,6 +97,11 @@ class Eob1ScreensGoldenTest {
     fun `a book with nothing ready`() =
         Goldens.check("eob1-book-nothing-ready", screen(book = laurannsBook.onTab(2)))
 
+    /** Played from his own square on the sixth floor: the first page of what he says. */
+    @Test
+    fun `the dark-robed mage met`() =
+        Goldens.check("eob1-met-dark-robed-mage", screen(meetingOn = 6 to Location(26, 15)))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
@@ -97,6 +109,7 @@ class Eob1ScreensGoldenTest {
         page: CharacterSheet.Page = CharacterSheet.Page.BELONGINGS,
         book: SpellBook? = null,
         withTaghor: Boolean = false,
+        meetingOn: Pair<Int, Location>? = null,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -116,7 +129,8 @@ class Eob1ScreensGoldenTest {
             dcrRepository = DcrRepositoryImpl(resources),
             itemShapes = game.itemShapes,
         )
-        val sublevel = repository.loadLevel(game.startingLevel).getOrThrow().subLevels.single()
+        val inf = repository.loadLevel(meetingOn?.let { "LEVEL${it.first}.INF" } ?: game.startingLevel).getOrThrow()
+        val sublevel = inf.subLevels.single()
         val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
         val starting = eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
         val party = if (!withTaghor) starting else {
@@ -132,23 +146,57 @@ class Eob1ScreensGoldenTest {
             )
         }
 
+        val fonts = FontRepositoryImpl(resources)
+        val font = fonts.loadFont("FONT6.FNT").getOrThrow()
+
+        val met = meetingOn?.let { (level, square) ->
+            val stage = RecordingStage()
+            LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, game = game).onEvent(
+                triggers = inf.triggers,
+                event = ScriptEvent.PARTY_ENTERED,
+                state = GameState(party = PartyState(square, Direction.NORTH), champions = party.champions, items = party.items),
+                stage = stage,
+                at = square,
+            )
+            val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+            val world = stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world
+            val question = stage.questions.single()
+            val figure = question.figures.single()
+            val said = DialogueTextRepositoryImpl(resources).text(question.textId!!).getOrThrow().pages.joinToString("\n")
+            val pages = DialogueScene.boxfulsLeft(
+                said, font, DialogueScene.ReadOff.TheStripBelow, alreadyRead = 0,
+                aTurnedPageStartsEmpty = game.playField.aTurnedPageStartsEmpty,
+            )
+            val morePages = pages.size > 1
+            world to DialogueScene.layout(
+                frame = null,
+                portrait = figure.drawnFrom(cps.loadCps(figure.sheet).getOrThrow()),
+                text = pages.first(),
+                buttonLabels = if (morePages) listOf(DialogueScene.MORE) else question.words,
+                font = font,
+                waitsToBeRead = morePages || question.waitsToBeRead,
+                waitButton = game.playField.waitButton,
+            )
+        }
+        val at = met?.first?.party?.position ?: game.startingAt
+        val facing = met?.first?.party?.facing ?: game.startingFacing
+
         val viewPort = repository.renderPosition(
-            items = party.items,
+            items = met?.first?.items ?: party.items,
             monsters = emptyList(),
             sublevel = sublevel,
-            playerX = game.startingAt.x,
-            playerY = game.startingAt.y,
-            direction = game.startingFacing,
+            playerX = at.x,
+            playerY = at.y,
+            direction = facing,
         ).getOrThrow()
 
-        val fonts = FontRepositoryImpl(resources)
         val champions = if (withTheParty) party.champions else emptyList()
 
         PlayField(
             background = cps.loadCps("PLAYFLD.CPS").getOrThrow(),
             decorations = cps.loadCps("DECORATE.CPS").getOrThrow(),
             palette = sublevel.palette,
-            font = fonts.loadFont("FONT6.FNT").getOrThrow(),
+            font = font,
             menuFont = fonts.loadFont("FONT8.FNT").getOrThrow(),
             invent = cps.loadCps("INVENT.CPS").getOrThrow(),
             itemIcons = cps.loadCps("ITEMICN.CPS").getOrThrow(),
@@ -158,7 +206,7 @@ class Eob1ScreensGoldenTest {
             spells = game.spells,
         ).render(
             viewPort = viewPort,
-            direction = game.startingFacing,
+            direction = facing,
             menu = menu,
             party = champions,
             portraits = cps.loadCps("CHARGENA.CPS").getOrThrow(),
@@ -173,6 +221,7 @@ class Eob1ScreensGoldenTest {
                 )
             },
             book = book,
+            dialogue = met?.second,
         ).toImage()
     }
 

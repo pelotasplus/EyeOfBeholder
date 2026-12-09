@@ -26,6 +26,8 @@ data class PlayFieldLayout(
     val unseenFace: UnseenFace,
     val book: SpellBookLayout,
     val metFaces: MetFaces,
+    /** Whether turning a page clears the box, rather than scrolling it on. */
+    val aTurnedPageStartsEmpty: Boolean,
 ) {
     companion object {
         val EOB1 = PlayFieldLayout(
@@ -43,6 +45,7 @@ data class PlayFieldLayout(
             unseenFace = UnseenFace.BLACKED_OUT,
             book = SpellBookLayout.EOB1,
             metFaces = MetFaces(sheet = "OUTTAKE.CPS", top = 160),
+            aTurnedPageStartsEmpty = true,
         )
 
         val EOB2 = PlayFieldLayout(
@@ -60,6 +63,7 @@ data class PlayFieldLayout(
             unseenFace = UnseenFace.FADED,
             book = SpellBookLayout.EOB2,
             metFaces = MetFaces(sheet = "OUTPORTS.CPS", top = 0),
+            aTurnedPageStartsEmpty = false,
         )
     }
 }

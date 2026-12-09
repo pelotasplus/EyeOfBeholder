@@ -199,6 +199,12 @@ data class DialogueScene(
          * reader is shown the start of the speech again in the middle of the
          * conversation.
          *
+         * Where [aTurnedPageStartsEmpty], the box never scrolls: [text] is
+         * everything written since it was last cleared, what was already read
+         * included, and it stops each time it is full. Each page after that is
+         * written from the top of a cleared box, so the last one holds only
+         * what is left and the answers fit under it.
+         *
          * Always at least one, so there is always something to draw.
          */
         fun boxfulsLeft(
@@ -206,9 +212,14 @@ data class DialogueScene(
             font: Font,
             readOff: ReadOff.Written,
             alreadyRead: Int,
+            aTurnedPageStartsEmpty: Boolean = false,
         ): List<String> {
             val lines = font.wrap(text, readOff.textWidth)
             val fits = readOff.linesThatFit(font)
+
+            if (aTurnedPageStartsEmpty) {
+                return lines.chunked(fits).map { it.joinToString("\n") }.ifEmpty { listOf("") }
+            }
 
             val stops = generateSequence(minOf(lines.size, alreadyRead + fits)) { upTo ->
                 (upTo + fits).takeIf { upTo < lines.size }?.coerceAtMost(lines.size)

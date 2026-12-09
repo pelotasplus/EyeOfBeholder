@@ -15,12 +15,14 @@ import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.MetFigure
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
+import pl.pelotasplus.eyeofbeholder.data.model.PlayField
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptEvent
 import pl.pelotasplus.eyeofbeholder.data.model.SheetBox
 import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.MazRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.PalRepositoryImpl
@@ -119,6 +121,26 @@ class Eob1MeetingsTest {
         assertEquals(MonsterTypeId(14), mage.type)
         assertEquals(SquarePlace.MIDDLE, mage.place)
         assertEquals(Direction.WEST, mage.direction)
+    }
+
+    /** The longest of them, a question that runs to several pages before its answers. */
+    @Test
+    fun `the last page of a long question has its answers inside the box`() = runBlocking {
+        val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
+        val strip = DialogueScene.ReadOff.TheStripBelow
+        val text = DialogueTextRepositoryImpl(resources).text(DialogueTextId(4)).getOrThrow().pages.joinToString("\n")
+
+        val pages = DialogueScene.boxfulsLeft(
+            text, font, strip, alreadyRead = 0,
+            aTurnedPageStartsEmpty = GameTitle.EOB1.playField.aTurnedPageStartsEmpty,
+        )
+        val answered = DialogueScene.layout(
+            frame = null, portrait = null, text = pages.last(),
+            buttonLabels = listOf("ONE", "TWO", "THREE"), font = font,
+        )
+
+        assertTrue(pages.size > 1, "text 4 fitted one box, so it proves nothing about pages")
+        answered.buttons.forEach { assertTrue(it.top + DialogueScene.Button.HEIGHT <= PlayField.HEIGHT, "$it is below the box") }
     }
 
     private companion object {

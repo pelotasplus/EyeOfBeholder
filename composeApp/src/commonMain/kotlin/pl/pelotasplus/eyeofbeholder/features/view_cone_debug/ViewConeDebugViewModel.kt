@@ -6072,6 +6072,8 @@ class ViewConeDebugViewModel(
                 font = it,
                 readOff = DialogueScene.ReadOff.TheStripBelow,
                 alreadyRead = linesReadInTheBox,
+                // with nothing to press no page is turned, so the box scrolls
+                aTurnedPageStartsEmpty = clickable && game.playField.aTurnedPageStartsEmpty,
             )
         } ?: listOf(spoken)
 
