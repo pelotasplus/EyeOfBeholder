@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.CarrySlot
+import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.DialogAnswer
 import pl.pelotasplus.eyeofbeholder.data.model.Dice
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
@@ -136,6 +137,16 @@ class Eob1ScriptRulesTest {
         assertTrue(held !in named)
     }
 
+    @Test
+    fun `identifying leaves what lies on the same square of another level unknown`() = runBlocking {
+        val notCarried = things.first { at -> unknown.champions.none { ItemIndex(at) in it.carrying } }
+        val before = unknown.itemLandedAt(ItemIndex(notCarried), level = 2, at = here, place = SquarePlace.NORTH_WEST)
+
+        val after = ran(IdentifyItems(here), from = before).world
+
+        assertTrue(!after.items[notCarried].identified)
+    }
+
     /** Every thing in the world, none of them known for what it is. */
     private val unknown = world.copy(items = world.items.map { it.copy(flags = it.flags and IDENTIFIED.inv()) })
 
@@ -155,11 +166,24 @@ class Eob1ScriptRulesTest {
         assertEquals(before, ran(stealFromTheFirst, from = before, dice = rolling(slot = 1)).world)
     }
 
-    /** The roll names one of 27 places, and with no page open only the off hand is within reach. */
+    /**
+     * The roll names one of 27 places, and with no page open only the off hand
+     * is within reach: a place out of reach ends the theft rather than passing
+     * on round to the hands.
+     */
     @Test
     fun `with no page open a thief reaches only the off hand`() = runBlocking {
-        val before = holding(CarrySlot(2) to aSmallThing)
+        val before = holding(CarrySlot(2) to aSmallThing, CarrySlot(0) to anotherSmallThing)
         assertEquals(before, ran(stealFromTheFirst, from = before, dice = rolling(slot = 2)).world)
+    }
+
+    @Test
+    fun `a thief never reaches into the quiver, nor past it`() = runBlocking {
+        val before = holding(CarrySlot.QUIVER to aSmallThing, CarrySlot(17) to anotherSmallThing)
+        assertEquals(
+            before,
+            ran(stealFromTheFirst, from = before, dice = rolling(slot = CarrySlot.QUIVER.index), pageOnShow = PartySlot(1)).world,
+        )
     }
 
     /** From the place rolled a thief works on past large things, to the first small one. */
@@ -210,19 +234,79 @@ class Eob1ScriptRulesTest {
         )
     }
 
-    /** A roll on an empty place in the party moves on to the next champion, and from the fifth back to the first. */
+    /**
+     * With nobody named, the champion rolled is robbed if there; an empty place
+     * passes to the next, and from the fifth straight back to the first,
+     * passing over the sixth.
+     */
     @Test
-    fun `a thief with nobody named robs the next champion from the one rolled`() = runBlocking {
-        assertTrue(world.championIn(PartySlot(4)) == null)
+    fun `a thief with nobody named robs the champion rolled, or the next one there`() = runBlocking {
         val anyone = StealItem(from = null, to = stash, place = SquarePlace.IN_A_NICHE)
-        val run = ran(anyone, from = holding(offHand to aSmallThing), dice = rolling(slot = 1, champion = 4))
+        val cases = listOf(
+            Triple(2, listOf(0, 1, 2, 3), 2),
+            Triple(5, listOf(0, 1, 2, 5), 5),
+            Triple(3, listOf(0, 1, 2, 4), 4),
+            Triple(4, listOf(0, 1, 2, 5), 0),
+        )
+
+        assertEquals(
+            cases.map { (_, _, robbed) -> listOf(robbed) },
+            cases.map { (rolled, present, _) ->
+                val before = onlyThere(present)
+                val after = ran(anyone, from = before, dice = rolling(slot = 1, champion = rolled)).world
+                present.filter { after.champions[it].holding(offHand) != before.champions[it].holding(offHand) }
+            },
+        )
+    }
+
+    /** Moving on past a large thing, a thief still stops at a place out of reach, and at the quiver. */
+    @Test
+    fun `a thief moving on past a large thing stops where one rolled there would`() = runBlocking {
+        val noPage = holding(offHand to aLargeThing, CarrySlot(2) to aSmallThing)
+        assertEquals(noPage, ran(stealFromTheFirst, from = noPage, dice = rolling(slot = 1)).world)
+
+        val toTheQuiver = holding(CarrySlot(15) to aLargeThing, CarrySlot.QUIVER to aSmallThing)
+        assertEquals(
+            toTheQuiver,
+            ran(stealFromTheFirst, from = toTheQuiver, dice = rolling(slot = 15), pageOnShow = PartySlot(1)).world,
+        )
+    }
+
+    /** The roll runs to one past the last place, which holds nothing, and it never names the main hand. */
+    @Test
+    fun `a roll past the last place takes nothing`() = runBlocking {
+        val before = holding(CarrySlot(0) to aSmallThing)
+        assertEquals(
+            before,
+            ran(stealFromTheFirst, from = before, dice = rolling(slot = CarrySlot.ALL_OF_THEM), pageOnShow = PartySlot(1)).world,
+        )
+    }
+
+    @Test
+    fun `with a page open a thief moves on from the last place round to the main hand`() = runBlocking {
+        val before = holding(CarrySlot(26) to aLargeThing, CarrySlot(0) to aSmallThing)
+        val run = ran(stealFromTheFirst, from = before, dice = rolling(slot = 26), pageOnShow = PartySlot(1))
 
         assertEquals(stash, run.world.item(aSmallThing)!!.location)
+    }
+
+    /** The party with only the champions in [present], each holding a small thing of their own in the off hand. */
+    private fun onlyThere(present: List<Int>): GameState {
+        val emptied = holding()
+        val party = emptied.copy(
+            champions = List(emptied.champions.size) { at ->
+                if (at in present) emptied.champions[at % FILLED] else Champion.NOBODY
+            },
+        )
+        return present.fold(party) { it, at -> it.carrying(PartySlot(at), offHand, smallThings[at]) }
     }
 
     private companion object {
         /** An item's identified bit, from the layout of ITEM.DAT. */
         const val IDENTIFIED = 0x40
+
+        /** How many champions the first game's party starts with. */
+        const val FILLED = 4
     }
 
     private val stash = Location(7, 15)
@@ -231,7 +315,9 @@ class Eob1ScriptRulesTest {
 
     private fun shapeOf(at: Int) = game.itemShapes.shapeMap[world.items[at].icon.value]
     private val things = world.items.indices.filter { ItemIndex(it).isSomething }
-    private val aSmallThing = ItemIndex(things.first { shapeOf(it) >= game.itemShapes.firstSmallShape })
+    private val smallThings = things.filter { shapeOf(it) >= game.itemShapes.firstSmallShape }.map(::ItemIndex)
+    private val aSmallThing = smallThings[0]
+    private val anotherSmallThing = smallThings[1]
     private val aLargeThing = ItemIndex(things.first { shapeOf(it) < game.itemShapes.largeShapes })
 
     /** The first champion carrying only [what], and nobody holding anything else on the pointer. */
@@ -242,12 +328,17 @@ class Eob1ScriptRulesTest {
         return what.fold(emptied) { it, (slot, item) -> it.carrying(PartySlot(0), slot, item) }
     }
 
-    /** Dice that name champion [champion] (counting from zero) and place [slot] of 27. */
-    private fun rolling(slot: Int, champion: Int = 0) = Dice { _, pips, modifier ->
-        when (pips) {
-            6 -> champion
+    /**
+     * One die that shows [champion] + 1 on a d6, so champion [champion]
+     * counting from zero, and [slot] on a d27, with the roll's modifier added
+     * as real dice add it.
+     */
+    private fun rolling(slot: Int, champion: Int = 0) = Dice { times, pips, modifier ->
+        check(times == 1) { "unexpected roll of ${times}d$pips" }
+        modifier + when (pips) {
+            6 -> champion + 1
             27 -> slot
-            else -> error("unexpected roll of d$pips$modifier")
+            else -> error("unexpected roll of d$pips")
         }
     }
 
