@@ -25,6 +25,12 @@ import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptEvent
 import pl.pelotasplus.eyeofbeholder.data.model.StartingParty
 import pl.pelotasplus.eyeofbeholder.data.model.madeReady
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterInstance
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterRules
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterSlot
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterTypeId
+import pl.pelotasplus.eyeofbeholder.data.model.XanatharsDeath
+import pl.pelotasplus.eyeofbeholder.data.model.script.CreateMonster
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
 import pl.pelotasplus.eyeofbeholder.data.model.Spell
 import pl.pelotasplus.eyeofbeholder.data.model.SpellBook
@@ -47,6 +53,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ViewConeRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 import java.awt.image.BufferedImage
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * The first game's screen round the view, with the party it starts with,
@@ -161,6 +168,25 @@ class Eob1ScreensGoldenTest {
             ),
         )
 
+    /**
+     * Xanathar dying on the spikes, one frame per step that changes the
+     * screen, numbered in play order so that paging through them is watching
+     * it. Each crumbling picture is drawn twice running, the second time over
+     * itself, and the rest at the end moves nothing: three steps leave no frame.
+     */
+    @Test
+    fun `Xanathar dies`() {
+        var last: BufferedImage? = null
+        var frozen = 0
+        XanatharsDeath.STEPS.indices.forEach { step ->
+            val now = screen(dyingAt = step)
+            if (last?.let { Goldens.countDifferingPixels(it, now) } == 0) return@forEach
+            last = now
+            Goldens.check("eob1-xanathar-dies-${(++frozen).toString().padStart(2, '0')}", now)
+        }
+        assertEquals(XanatharsDeath.STEPS.size - 3, frozen)
+    }
+
     /** Bones know whose they are by that person's number plus one; entry 33 is a pile to copy. */
     private fun GameState.carryingAnyasBones(): GameState {
         val made = itemCopiedToCarry(ItemIndex(33))!!
@@ -192,6 +218,8 @@ class Eob1ScreensGoldenTest {
         arriving: Direction = Direction.NORTH,
         prepared: (GameState) -> GameState = { it },
         answered: List<Int> = emptyList(),
+        /** A step of [XanatharsDeath], played where it is: facing south over the spikes with him on them. */
+        dyingAt: Int? = null,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -210,8 +238,10 @@ class Eob1ScreensGoldenTest {
             cpsRepository = cps,
             dcrRepository = DcrRepositoryImpl(resources),
             itemShapes = game.itemShapes,
+            monsterRules = MonsterRules.EOB1,
         )
-        val inf = repository.loadLevel(meetingOn?.let { "LEVEL${it.first}.INF" } ?: game.startingLevel).getOrThrow()
+        val level = meetingOn?.first ?: XANATHAR_DIES_ON.takeIf { dyingAt != null }
+        val inf = repository.loadLevel(level?.let { "LEVEL$it.INF" } ?: game.startingLevel).getOrThrow()
         val sublevel = inf.subLevels.single()
         val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
         val starting = eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
@@ -261,12 +291,19 @@ class Eob1ScreensGoldenTest {
                 alsoStanding = figures.drop(1),
             )
         }
-        val at = met?.first?.party?.position ?: game.startingAt
-        val facing = met?.first?.party?.facing ?: game.startingFacing
+        val at = met?.first?.party?.position ?: THE_TRAP.takeIf { dyingAt != null } ?: game.startingAt
+        val facing = met?.first?.party?.facing ?: Direction.SOUTH.takeIf { dyingAt != null } ?: game.startingFacing
+
+        // He is made by the script once the party have met him; the trap is
+        // sprung with him on the spikes, the square in front of it.
+        val xanathar = dyingAt?.let {
+            val made = inf.script.map { it.token }.filterIsInstance<CreateMonster>().single { it.type == XANATHAR }
+            MonsterInstance.spawnedBy(made.copy(location = Location(THE_TRAP.x, THE_TRAP.y + 1)), MonsterSlot(0), level = XANATHAR_DIES_ON)
+        }
 
         val viewPort = repository.renderPosition(
             items = met?.first?.items ?: party.items,
-            monsters = emptyList(),
+            monsters = listOfNotNull(xanathar),
             sublevel = sublevel,
             playerX = at.x,
             playerY = at.y,
@@ -305,7 +342,17 @@ class Eob1ScreensGoldenTest {
             },
             book = book,
             dialogue = met?.second,
+            xanatharsDeath = dyingAt?.let { step ->
+                val (dying, crumbling, glass) = XanatharsDeath.Sheet.entries.map { cps.loadCps(it.file).getOrThrow() }
+                XanatharsDeath.Drawing(XanatharsDeath.showingAt(step), dying, crumbling, glass)
+            },
         ).toImage()
+    }
+
+    private companion object {
+        const val XANATHAR_DIES_ON = 12
+        val THE_TRAP = Location(28, 16)
+        val XANATHAR = MonsterTypeId(21)
     }
 
     private fun PlayField.toImage(): BufferedImage {

@@ -72,6 +72,7 @@ class PlayField(
         swapping: PartySlot? = null,
         /** The archway opening over the view, while one is. */
         portal: ThePortal.Showing? = null,
+        xanatharsDeath: XanatharsDeath.Drawing? = null,
         /** Whether a mystic defence is up, which frames every box in green. */
         shielded: Boolean = false,
         /** Whether a spell on that champion alone frames their box. */
@@ -115,6 +116,7 @@ class PlayField(
 
         drawViewPort(viewPort)
         portal?.let(::drawPortal)
+        xanatharsDeath?.let(::drawXanatharsDeath)
         drawCompass(direction)
         book?.let { drawBook(it, bookResting) }
         drawMessages(messages)
@@ -1212,6 +1214,23 @@ class PlayField(
                 cutOut = false,
             )
         }
+    }
+
+    private fun drawXanatharsDeath(drawing: XanatharsDeath.Drawing) {
+        val showing = drawing.showing
+        showing.frames.forEach { frame ->
+            val cut = frame.cut
+            copy(drawing.sheet(frame.sheet),cut.left, cut.top, cut.width, cut.height, frame.at.x, frame.at.y, frame.seeThrough)
+        }
+        val pane = showing.pane ?: return
+        val hidden = (XanatharsDeath.NOTHING_ABOVE - pane.y).coerceAtLeast(0)
+        val cut = XanatharsDeath.PANE
+        copy(
+            drawing.glass,
+            cut.left, cut.top + hidden, cut.width, cut.height - hidden,
+            pane.x, pane.y + hidden,
+            cutOut = true,
+        )
     }
 
     private fun copy(from: Cps, cut: ThePortal.Cut, at: ThePortal.At, cutOut: Boolean) =

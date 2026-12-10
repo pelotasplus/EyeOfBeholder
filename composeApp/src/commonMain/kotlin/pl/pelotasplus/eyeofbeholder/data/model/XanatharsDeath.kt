@@ -56,6 +56,14 @@ object XanatharsDeath {
     /** What is visible at a step, bottom first; [pane] is absent until it starts to fall. */
     data class Showing(val frames: List<Step.Frame>, val pane: At?)
 
+    data class Drawing(val showing: Showing, val dying: Cps, val crumbling: Cps, val glass: Cps) {
+        fun sheet(which: Sheet) = when (which) {
+            Sheet.DYING -> dying
+            Sheet.CRUMBLING -> crumbling
+            Sheet.GLASS -> glass
+        }
+    }
+
     private val WHERE_HE_STOOD = At(32, 10)
 
     /** The pane, cut from [Sheet.GLASS], colour nought see-through. */
