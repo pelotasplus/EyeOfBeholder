@@ -91,6 +91,23 @@ internal object Eob1Meetings {
             }
             world
         },
+        // Attacking sets everything on the floor that was waiting to see
+        // straying, drow or not. Bribing with nothing leaves them to be met again.
+        NpcId(3) to { state ->
+            val leader = standing(PATROL_LEADER)
+            if (asks(DialogueTextId(18), ATTACK_OR_BRIBE, leader) == 0) {
+                state.globalFlagSet(PATROL_DEALT_WITH).globalFlagSet(PATROL_FOUGHT).copy(
+                    monsters = state.monsters.map {
+                        if (it.standingBy) it.copy(mode = MonsterMode.STRAYING_LEFT.asWritten) else it
+                    },
+                )
+            } else {
+                val relieved = state.partyRelievedOf(KENKU_EGG, GameState.ANYTHING)
+                val bribed = relieved != state
+                reads(if (bribed) DialogueTextId(20) else DialogueTextId(19), leader)
+                if (bribed) relieved.globalFlagSet(PATROL_DEALT_WITH) else state
+            }
+        },
         NpcId(4) to { state ->
             val shindia = standing(SHINDIA)
             val world = when (asks(DialogueTextId(14), KILL_HEAR_OR_LET_GO, shindia)) {
@@ -128,13 +145,18 @@ internal object Eob1Meetings {
     private val TALKED_TO_TAGHOR = FlagBit(13)
     private val TAGHOR_TENDED = FlagBit(14)
     private val SHINDIA_TO_BE_FOUGHT = FlagBit(21)
+    private val PATROL_DEALT_WITH = FlagBit(22)
     private val SHINDIA_MET = FlagBit(23)
     private val KEIRGAR_SEEN_TO = FlagBit(26)
+    private val PATROL_FOUGHT = FlagBit(27)
 
     private val TEND_TALK_OR_LEAVE = listOf("Tend his wounds", "Talk", "Leave")
     private val TEND_OR_LEAVE = listOf("Tend his wounds", "Leave")
     private val FREE_KILL_OR_LEAVE = listOf("Free Him", "Kill Him", "Leave")
     private val KILL_HEAR_OR_LET_GO = listOf("Kill her", "Hear her out", "Let her go")
+    private val ATTACK_OR_BRIBE = listOf("Attack", "Bribe")
+
+    private val KENKU_EGG = ItemTypeId(49)
 
     private fun standing(shape: Int, middle: Int = MIDDLE, feet: Int = FLOOR) =
         MetFigure(SHEET, SHAPES[shape], middle, feet)
@@ -146,6 +168,7 @@ internal object Eob1Meetings {
     private const val WOUNDED_DWARF = 2
     private const val BOUND_PRINCE = 4
     private const val SHINDIA = 6
+    private const val PATROL_LEADER = 7
     private const val DARK_ROBED_MAGE = 17
 
     /**

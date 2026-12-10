@@ -3,12 +3,16 @@ package pl.pelotasplus.eyeofbeholder.data
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
+import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import pl.pelotasplus.eyeofbeholder.data.model.HitPoints
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterMode
+import pl.pelotasplus.eyeofbeholder.data.model.MonsterSlot
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
@@ -481,9 +485,141 @@ class Eob1MeetingsTest {
         }
     }
 
+    // --- The drow patrol, barring the way on the seventh floor ---------------------
+
+    private val patrolsSquare = Location(1, 19)
+    private val patrolLeader = MetFigure(OUTTAKE, SheetBox(0, 72, 48, 86), middle = 88, feet = 104)
+
+    private val onTheSeventhFloor by lazy {
+        party.copy(party = PartyState(patrolsSquare, Direction.EAST), monsters = level(7).monsterInstances)
+    }
+
+    private fun metThePatrol(vararg answers: Int, from: GameState = onTheSeventhFloor): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(7, patrolsSquare, stage, from) to stage
+    }
+
+    /** A kenku egg copied from ITEM.DAT, put in [champion]'s first free slot, or in the hand when null. */
+    private fun GameState.carryingAnEgg(champion: Int?): GameState {
+        val made = itemCopiedToCarry(ItemIndex(items.indexOfFirst { it.exists && it.type == KENKU_EGG }))!!
+        if (champion == null) return made.world.copy(inHand = made.slot)
+        val who = made.world.champions[champion]
+        val pack = who.carrying.toMutableList().also { it[it.indexOfFirst { item -> !item.isSomething }] = made.slot }
+        return made.world.copy(champions = made.world.champions.toMutableList().also { it[champion] = who.copy(carrying = pack) })
+    }
+
+    private val GameState.eggsHeld
+        get() = (champions.flatMap { it.carrying } + inHand).count { item(it)?.type == KENKU_EGG }
+
+    private val GameState.eggsAnywhere
+        get() = items.count { it.exists && it.type == KENKU_EGG }
+
+    /** Where the level's script sends the patrol once it is bribed. */
+    private val patrolWalksOff = mapOf(
+        Location(1, 18) to Location(8, 6),
+        Location(1, 17) to Location(8, 5),
+        Location(2, 18) to Location(11, 21),
+    )
+
+    private fun GameState.whereThePatrolStands(): Map<MonsterSlot, Location> =
+        monsters.filter { it.location in patrolWalksOff.keys }.associate { it.index to it.location }
+
+    @Test
+    fun `the patrol bars the way, facing the party`() {
+        val (_, stage) = metThePatrol(1)
+
+        val question = stage.questions.first()
+        assertEquals(DialogueTextId(18), question.textId)
+        assertEquals(listOf("Attack", "Bribe"), question.words)
+        assertEquals(listOf(patrolLeader), question.figures)
+        val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+        assertEquals(Direction.NORTH, stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world.party.facing)
+    }
+
+    @Test
+    fun `attacked, everything on the floor that was waiting to see sets off`() {
+        val waiting = onTheSeventhFloor.monsters.filter { it.mode == MonsterMode.WAITING_TO_SEE.asWritten }.map { it.index }
+        assertTrue(waiting.isNotEmpty(), "nothing on the seventh floor waits to see, so this proves nothing")
+
+        val (after, stage) = metThePatrol(1)
+
+        assertEquals(listOf(18), stage.questions.map { it.textId?.number })
+        assertTrue(after.isGlobalFlagSet(FlagBit(22)))
+        assertTrue(after.isGlobalFlagSet(FlagBit(27)))
+        after.monsters.filter { it.index in waiting }.forEach { assertEquals(MonsterMode.STRAYING_LEFT.asWritten, it.mode, "$it") }
+        val others = onTheSeventhFloor.monsters.filter { it.index !in waiting }.associate { it.index to it.mode }
+        after.monsters.filter { it.index in others }.forEach { assertEquals(others[it.index], it.mode, "$it") }
+        assertEquals(onTheSeventhFloor.whereThePatrolStands(), after.whereThePatrolStands())
+    }
+
+    @Test
+    fun `bribed, the leader takes every egg the party have, the dead's and the hand's too`() {
+        val dead = onTheSeventhFloor.champions[1].let { it.copy(hitPoints = HitPoints(Champion.BEYOND_RAISING, it.hitPoints.max)) }
+        val carrying = onTheSeventhFloor
+            .copy(champions = onTheSeventhFloor.champions.toMutableList().also { it[1] = dead })
+            .carryingAnEgg(0).carryingAnEgg(0).carryingAnEgg(1).carryingAnEgg(null)
+        assertEquals(4, carrying.eggsHeld)
+
+        val (after, stage) = metThePatrol(2, 1, from = carrying)
+
+        assertEquals(listOf(18, 20), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[1].words)
+        assertTrue(stage.questions[1].waitsToBeRead)
+        assertTrue(stage.questions.all { it.figures == listOf(patrolLeader) })
+        assertEquals(0, after.eggsHeld)
+        assertEquals(carrying.eggsAnywhere - 4, after.eggsAnywhere, "only the carried eggs go")
+        assertTrue(after.isGlobalFlagSet(FlagBit(22)))
+        assertFalse(after.isGlobalFlagSet(FlagBit(27)))
+    }
+
+    @Test
+    fun `an egg on the pointer alone is bribe enough`() {
+        val (after, stage) = metThePatrol(2, 1, from = onTheSeventhFloor.carryingAnEgg(null))
+
+        assertEquals(listOf(18, 20), stage.questions.map { it.textId?.number })
+        assertEquals(0, after.eggsHeld)
+    }
+
+    @Test
+    fun `bribed, the patrol walks off down the corridors`() {
+        val before = onTheSeventhFloor.whereThePatrolStands()
+        assertTrue(before.isNotEmpty(), "nobody stands where the patrol should, so this proves nothing")
+
+        val (after, _) = metThePatrol(2, 1, from = onTheSeventhFloor.carryingAnEgg(0))
+
+        before.forEach { (slot, from) ->
+            assertEquals(patrolWalksOff.getValue(from), after.monsters.single { it.index == slot }.location)
+        }
+    }
+
+    @Test
+    fun `fought or bribed, the patrol is not met again`() {
+        listOf(intArrayOf(1) to onTheSeventhFloor, intArrayOf(2, 1) to onTheSeventhFloor.carryingAnEgg(0)).forEach { (answers, from) ->
+            val (after, _) = metThePatrol(*answers, from = from)
+            val again = RecordingStage()
+            walkedOnto(7, patrolsSquare, again, from = after)
+            assertEquals(emptyList(), again.questions)
+        }
+    }
+
+    @Test
+    fun `offered nothing, the leader is insulted and the patrol stays`() {
+        val (after, stage) = metThePatrol(2, 1)
+
+        assertEquals(listOf(18, 19), stage.questions.map { it.textId?.number })
+        assertTrue(stage.questions[1].waitsToBeRead)
+        assertFalse(after.isGlobalFlagSet(FlagBit(22)))
+        assertFalse(after.isGlobalFlagSet(FlagBit(27)))
+        assertEquals(onTheSeventhFloor.whereThePatrolStands(), after.whereThePatrolStands())
+
+        val (_, again) = metThePatrol(1, from = after)
+        assertEquals(DialogueTextId(18), again.questions.first().textId)
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
         const val BONES_TEMPLATE = 33
         val BONES = ItemTypeId(33)
+        val KENKU_EGG = ItemTypeId(49)
     }
 }

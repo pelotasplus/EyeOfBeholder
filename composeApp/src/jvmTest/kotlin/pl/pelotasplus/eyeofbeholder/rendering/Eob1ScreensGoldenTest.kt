@@ -117,6 +117,11 @@ class Eob1ScreensGoldenTest {
     fun `Shindia met`() =
         Goldens.check("eob1-met-shindia", screen(meetingOn = 10 to Location(21, 25)))
 
+    /** Barring the way on the seventh floor. */
+    @Test
+    fun `the drow patrol met`() =
+        Goldens.check("eob1-met-drow-patrol", screen(meetingOn = 7 to Location(1, 19)))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
