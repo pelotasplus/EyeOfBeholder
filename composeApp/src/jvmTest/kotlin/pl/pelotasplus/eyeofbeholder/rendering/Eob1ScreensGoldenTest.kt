@@ -112,6 +112,11 @@ class Eob1ScreensGoldenTest {
     fun `Keirgar met`() =
         Goldens.check("eob1-met-keirgar", screen(meetingOn = 10 to Location(16, 28)))
 
+    /** Cornered on the tenth floor, begging for her life. */
+    @Test
+    fun `Shindia met`() =
+        Goldens.check("eob1-met-shindia", screen(meetingOn = 10 to Location(21, 25)))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,

@@ -414,6 +414,73 @@ class Eob1MeetingsTest {
         }
     }
 
+    // --- Shindia, cornered on the tenth floor ------------------------------------
+
+    private val shindiasSquare = Location(21, 25)
+    private val shindiasCorner = Location(21, 26)
+    private val shindia = MetFigure(OUTTAKE, SheetBox(272, 0, 48, 72), middle = 88, feet = 104)
+
+    private fun metShindia(vararg answers: Int): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(10, shindiasSquare, stage, party.copy(party = PartyState(shindiasSquare, Direction.NORTH))) to stage
+    }
+
+    @Test
+    fun `Shindia begs for her life, facing the party`() {
+        val (_, stage) = metShindia(3)
+
+        val question = stage.questions.single()
+        assertEquals(DialogueTextId(14), question.textId)
+        assertEquals(listOf("Kill her", "Hear her out", "Let her go"), question.words)
+        assertEquals(listOf(shindia), question.figures)
+        val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+        assertEquals(Direction.SOUTH, stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world.party.facing)
+    }
+
+    @Test
+    fun `killing her makes her a monster to fight`() {
+        val (after, stage) = metShindia(1)
+
+        assertEquals(listOf(14), stage.questions.map { it.textId?.number })
+        assertTrue(after.isGlobalFlagSet(FlagBit(21)))
+        val monster = after.monsters.single { it.location == shindiasCorner }
+        assertEquals(MonsterTypeId(11), monster.type)
+        assertEquals(SquarePlace.MIDDLE, monster.place)
+        assertEquals(Direction.NORTH, monster.direction)
+    }
+
+    @Test
+    fun `heard out, she tells of the potion and is gone`() {
+        val (after, stage) = metShindia(2, 1)
+
+        assertEquals(listOf(14, 15), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[1].words)
+        assertTrue(stage.questions[1].waitsToBeRead)
+        assertTrue(stage.questions.all { it.figures == listOf(shindia) })
+        assertFalse(after.isGlobalFlagSet(FlagBit(21)))
+        assertTrue(after.monsters.none { it.location == shindiasCorner })
+    }
+
+    @Test
+    fun `let go, she says nothing more and is not fought`() {
+        val (after, stage) = metShindia(3)
+
+        assertEquals(listOf(14), stage.questions.map { it.textId?.number })
+        assertFalse(after.isGlobalFlagSet(FlagBit(21)))
+        assertTrue(after.monsters.none { it.location == shindiasCorner })
+    }
+
+    @Test
+    fun `whatever is done with her, she is met once`() {
+        listOf(intArrayOf(1), intArrayOf(2, 1), intArrayOf(3)).forEach { answers ->
+            val (after, _) = metShindia(*answers)
+            assertTrue(after.isGlobalFlagSet(FlagBit(23)))
+            val again = RecordingStage()
+            walkedOnto(10, shindiasSquare, again, from = after)
+            assertEquals(emptyList(), again.questions)
+        }
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
         const val BONES_TEMPLATE = 33

@@ -91,6 +91,15 @@ internal object Eob1Meetings {
             }
             world
         },
+        NpcId(4) to { state ->
+            val shindia = standing(SHINDIA)
+            val world = when (asks(DialogueTextId(14), KILL_HEAR_OR_LET_GO, shindia)) {
+                0 -> state.globalFlagSet(SHINDIA_TO_BE_FOUGHT)
+                1 -> state.also { reads(DialogueTextId(15), shindia) }
+                else -> state
+            }
+            world.globalFlagSet(SHINDIA_MET)
+        },
         NpcId(6) to { state ->
             reads(DialogueTextId(21), standing(DARK_ROBED_MAGE))
             state.globalFlagSet(FlagBit(24))
@@ -118,11 +127,14 @@ internal object Eob1Meetings {
 
     private val TALKED_TO_TAGHOR = FlagBit(13)
     private val TAGHOR_TENDED = FlagBit(14)
+    private val SHINDIA_TO_BE_FOUGHT = FlagBit(21)
+    private val SHINDIA_MET = FlagBit(23)
     private val KEIRGAR_SEEN_TO = FlagBit(26)
 
     private val TEND_TALK_OR_LEAVE = listOf("Tend his wounds", "Talk", "Leave")
     private val TEND_OR_LEAVE = listOf("Tend his wounds", "Leave")
     private val FREE_KILL_OR_LEAVE = listOf("Free Him", "Kill Him", "Leave")
+    private val KILL_HEAR_OR_LET_GO = listOf("Kill her", "Hear her out", "Let her go")
 
     private fun standing(shape: Int, middle: Int = MIDDLE, feet: Int = FLOOR) =
         MetFigure(SHEET, SHAPES[shape], middle, feet)
@@ -133,6 +145,7 @@ internal object Eob1Meetings {
 
     private const val WOUNDED_DWARF = 2
     private const val BOUND_PRINCE = 4
+    private const val SHINDIA = 6
     private const val DARK_ROBED_MAGE = 17
 
     /**
