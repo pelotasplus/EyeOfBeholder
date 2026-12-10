@@ -798,6 +798,7 @@ class LevelScriptRunnerTest {
         override suspend fun hold(ticks: Ticks) = Unit
         override suspend fun play(track: TrackIndex, volume: Volume) = Unit
         override suspend fun opensThePortal() = Unit
+        override suspend fun playsXanatharsDeath() = Unit
         override suspend fun ask(question: ScriptQuestion) = DialogAnswer(1)
     }
 

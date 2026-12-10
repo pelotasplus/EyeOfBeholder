@@ -286,6 +286,9 @@ interface ScriptStage {
      */
     suspend fun opensThePortal()
 
+    /** Play [XanatharsDeath] over the view, and hold until it has finished. */
+    suspend fun playsXanatharsDeath()
+
     /** Strike the lightning column down the middle of the view, and hold until it has gone. */
     suspend fun strikesALightningColumn() = Unit
 
@@ -314,6 +317,7 @@ interface ScriptStage {
             override suspend fun play(track: TrackIndex, volume: Volume) = Unit
             override suspend fun ask(question: ScriptQuestion) = answer
             override suspend fun opensThePortal() = Unit
+            override suspend fun playsXanatharsDeath() = Unit
         }
     }
 }
@@ -940,10 +944,15 @@ class LevelScriptRunner(
                         // out before it puts the party down on another floor.
                         Encounter.PortalSequence -> stage.opensThePortal()
 
-                        // The last set piece: Xanathar dying, which wins the
-                        // game. Skipped, the script goes on and the game is
-                        // not won.
-                        else -> notYet(token, "this set piece", "the game goes on unwon")
+                        // Xanathar dying wins the game, and nothing the script
+                        // has after it is run. It is drawn over the view, so
+                        // the view is brought up to date first: the script has
+                        // just turned the party to face him.
+                        Encounter.XanatharsDeath -> {
+                            stage.show(state)
+                            stage.playsXanatharsDeath()
+                            return stop()
+                        }
                     }
                 }
 

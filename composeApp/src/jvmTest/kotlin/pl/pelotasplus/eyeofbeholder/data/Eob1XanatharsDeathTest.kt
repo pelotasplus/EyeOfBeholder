@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
 /**
  * The twelfth floor's (28,16): the party are turned south, to face the
  * spiked square (28,17), and only with a monster standing on it does the
- * script ring out, mark the floor's quest done and play Xanathar's death.
- * That set piece is not drawn yet, so all it shows here is taking the screen.
+ * script ring out, mark the floor's quest done and play Xanathar's death,
+ * over the view as they were turned.
  */
 @Category(NeedsGameData::class)
 class Eob1XanatharsDeathTest {
@@ -77,12 +77,17 @@ class Eob1XanatharsDeathTest {
     }
 
     @Test
-    fun `with a monster on the spikes, the bell rings and the set piece takes the screen`() {
+    fun `with a monster on the spikes, the bell rings and Xanathar dies`() {
         val (after, stage) = steppedOnto(withAMonsterOnTheSpikes)
 
         assertEquals(Direction.SOUTH, after.party.facing)
         assertEquals(
-            listOf(RecordingStage.Beat.Played(TrackIndex(28), Volume.FULL), RecordingStage.Beat.TookTheScreen),
+            listOf(
+                RecordingStage.Beat.Played(TrackIndex(28), Volume.FULL),
+                RecordingStage.Beat.TookTheScreen,
+                RecordingStage.Beat.Shown(after),
+                RecordingStage.Beat.PlayedXanatharsDeath,
+            ),
             stage.beats,
         )
         assertTrue(after.isGlobalFlagSet(FlagBit(12)))

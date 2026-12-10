@@ -31,6 +31,7 @@ class Picks(vararg buttons: Int) : ScriptStage {
         played += track
     }
     override suspend fun opensThePortal() = Unit
+    override suspend fun playsXanatharsDeath() = Unit
 
     override suspend fun ask(question: ScriptQuestion): DialogAnswer {
         val button = buttons[asked.size.coerceAtMost(buttons.lastIndex)]

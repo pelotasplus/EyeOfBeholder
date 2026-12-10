@@ -85,16 +85,22 @@ class ASetPieceTakingTheScreenTest {
     }
 
     /**
-     * Every set piece, not only the one that is drawn. One nothing here plays
-     * yet still clears the screen, because what makes it a set piece is the
-     * instruction rather than what comes of it.
+     * The set piece that wins the game is played over the world as the script
+     * has left it, and ends the script: what follows it is never run.
      */
     @Test
-    fun `a set piece nothing plays takes the screen all the same`() {
-        val stage = ran(Encounter.XanatharsDeath)
+    fun `Xanathar's death is the last thing the script does`() {
+        val stage = ran(Encounter.XanatharsDeath, Wait(delay = 2))
 
-        assertEquals(listOf<RecordingStage.Beat>(RecordingStage.Beat.TookTheScreen), stage.beats)
-        assertTrue(stage.tookTheParty)
+        assertEquals(
+            listOf(
+                RecordingStage.Beat.TookTheScreen,
+                RecordingStage.Beat.Shown(GameState(party = PartyState(SOMEWHERE, Direction.NORTH))),
+                RecordingStage.Beat.PlayedXanatharsDeath,
+            ),
+            stage.beats,
+        )
+        assertEquals(1, stage.tookThePartyAfter)
     }
 
     /** An ordinary instruction takes neither. */

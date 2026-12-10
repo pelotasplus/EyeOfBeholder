@@ -5978,6 +5978,9 @@ class ViewConeDebugViewModel(
             }
         }
 
+        override suspend fun playsXanatharsDeath() =
+            notImplemented("Xanathar's death is not played yet, the game goes on unwon")
+
         override suspend fun opensThePortal() {
             val arch = pictureCalled("PORTALA.CPS")
             val through = pictureCalled("PORTALB.CPS")

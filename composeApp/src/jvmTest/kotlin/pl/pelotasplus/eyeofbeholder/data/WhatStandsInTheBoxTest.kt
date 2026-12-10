@@ -125,6 +125,7 @@ class WhatStandsInTheBoxTest {
         override suspend fun hold(ticks: Ticks) = Unit
         override suspend fun play(track: TrackIndex, volume: Volume) = Unit
         override suspend fun opensThePortal() = Unit
+        override suspend fun playsXanatharsDeath() = Unit
 
         override suspend fun say(speech: ScriptSpeech) {
             spoke += speech
