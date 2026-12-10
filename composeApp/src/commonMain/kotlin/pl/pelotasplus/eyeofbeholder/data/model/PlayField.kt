@@ -1021,7 +1021,7 @@ class PlayField(
             )
         }
 
-        dialogue.portrait?.let { portrait ->
+        (listOfNotNull(dialogue.portrait) + dialogue.alsoStanding).forEach { portrait ->
             copy(
                 from = portrait.cps,
                 sourceLeft = portrait.sourceLeft,

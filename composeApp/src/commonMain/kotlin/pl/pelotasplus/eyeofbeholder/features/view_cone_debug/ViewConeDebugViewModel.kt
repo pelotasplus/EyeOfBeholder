@@ -6183,6 +6183,7 @@ class ViewConeDebugViewModel(
             waitsToBeRead = waitsToBeRead,
             readOff = readOff,
             waitButton = game.playField.waitButton,
+            alsoStanding = figures.drop(1).mapNotNull { figure -> pictureCalled(figure.sheet)?.let(figure::drawnFrom) },
         )
     }
 
@@ -6225,7 +6226,7 @@ class ViewConeDebugViewModel(
                             buttonLabels = if (unread.isEmpty()) dialog.buttons else listOf(MORE),
                             waitsToBeRead = unread.isNotEmpty() || dialog.waitsToBeRead,
                             readOff = dialog.readOff,
-                        ),
+                        ).copy(alsoStanding = dialog.scene.alsoStanding),
                         unread = unread,
                     )
                 )

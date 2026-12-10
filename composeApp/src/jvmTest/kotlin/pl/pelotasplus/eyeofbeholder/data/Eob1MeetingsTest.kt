@@ -731,6 +731,162 @@ class Eob1MeetingsTest {
         }
     }
 
+    // --- Armun, speaking for the dwarves of the fifth floor -----------------------
+
+    private val armunsSquare = Location(15, 10)
+    private val armun = MetFigure(OUTTAKE, SheetBox(0, 0, 48, 64), middle = 88, feet = 104)
+    private val armunBesideTheKing = MetFigure(OUTTAKE, SheetBox(0, 0, 48, 64), middle = 60, feet = 104)
+    private val theKingAwake = MetFigure(OUTTAKE, SheetBox(232, 0, 40, 56), middle = 116, feet = 104)
+
+    /** Arriving facing east, which is the only way he is met; its corners ahead are 1 and 3. */
+    private val beforeArmun by lazy { party.copy(party = PartyState(armunsSquare, Direction.EAST)) }
+
+    private fun metArmun(vararg answers: Int, from: GameState = beforeArmun): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(5, armunsSquare, stage, from) to stage
+    }
+
+    /** How many copies of ITEM.DAT's [entry] lie on Armun's square, each in a corner ahead. */
+    private fun GameState.copiesOnArmunsSquare(entry: ItemIndex): Int {
+        val template = items[entry.value]
+        return items.withIndex().count { (slot, it) ->
+            slot != entry.value && it.exists && it.level == 5 && it.location == armunsSquare &&
+                it.type == template.type && it.value == template.value &&
+                it.place in aheadFacingEast
+        }
+    }
+
+    private val questAccepted by lazy { beforeArmun.globalFlagSet(FlagBit(15)).globalFlagSet(FlagBit(16)) }
+
+    private fun GameState.withKeirgar(): GameState {
+        val keirgar = champions[0].copy(name = "Keirgar", portrait = PortraitId(-9), hitPoints = HitPoints(Champion.BEYOND_RAISING, 45))
+        return copy(champions = champions.toMutableList().also { it[it.indexOfFirst { who -> !who.inTheParty }] = keirgar })
+    }
+
+    private fun GameState.withThePotion(): GameState =
+        holding(champion = 2, hand = 1) { it.type == HEALING_POTION }.first
+
+    @Test
+    fun `Armun greets the party and offers to tell them more`() {
+        val (after, stage) = metArmun(2, 1)
+
+        val question = stage.questions.first()
+        assertEquals(DialogueTextId(3), question.textId)
+        assertEquals(listOf("Hear proposal", "Leave"), question.words)
+        assertEquals(listOf(armun), question.figures)
+        assertTrue(after.isGlobalFlagSet(FlagBit(15)))
+    }
+
+    @Test
+    fun `helping him brings rations, the medallion, and Dohrum asking to come along`() {
+        val (after, stage) = metArmun(1, 1, 1, 1, 1)
+
+        assertEquals(listOf(3, 4, 6, 7, 29), stage.questions.map { it.textId?.number })
+        assertEquals(listOf("Help him", "Leave"), stage.questions[1].words)
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[2].words)
+        assertEquals(listOf(NpcMeeting.YES, NpcMeeting.NO), stage.questions[3].words)
+        assertTrue(stage.questions.all { it.figures == listOf(armun) })
+        assertEquals(beforeArmun.copiesOnArmunsSquare(RATIONS) + 6, after.copiesOnArmunsSquare(RATIONS))
+        assertEquals(beforeArmun.copiesOnArmunsSquare(STONE_MEDALLION) + 1, after.copiesOnArmunsSquare(STONE_MEDALLION))
+        assertTrue(after.champions.any { it.inTheParty && it.name == "Dohrum" })
+        assertTrue(after.isGlobalFlagSet(FlagBit(16)))
+    }
+
+    @Test
+    fun `Dohrum turned down stays with his people, and the gifts are given all the same`() {
+        val (after, stage) = metArmun(1, 1, 1, 2, 1)
+
+        assertEquals(listOf(3, 4, 6, 7, 30), stage.questions.map { it.textId?.number })
+        assertTrue(after.champions.none { it.name == "Dohrum" })
+        assertEquals(beforeArmun.copiesOnArmunsSquare(STONE_MEDALLION) + 1, after.copiesOnArmunsSquare(STONE_MEDALLION))
+        assertTrue(after.isGlobalFlagSet(FlagBit(16)))
+    }
+
+    @Test
+    fun `leaving at either question disappoints him, and nothing is given`() {
+        listOf(intArrayOf(2, 1) to listOf(3, 5), intArrayOf(1, 2, 1) to listOf(3, 4, 5)).forEach { (answers, said) ->
+            val (after, stage) = metArmun(*answers)
+
+            assertEquals(said, stage.questions.map { it.textId?.number })
+            assertTrue(stage.questions.last().waitsToBeRead)
+            assertEquals(beforeArmun.copiesOnArmunsSquare(STONE_MEDALLION), after.copiesOnArmunsSquare(STONE_MEDALLION))
+            assertTrue(after.isGlobalFlagSet(FlagBit(15)))
+            assertFalse(after.isGlobalFlagSet(FlagBit(16)))
+        }
+    }
+
+    @Test
+    fun `turned down once, he asks again whether they have reconsidered`() {
+        val (refused, _) = metArmun(2, 1)
+
+        val (after, stage) = metArmun(1, 1, 2, 1, from = refused)
+
+        assertEquals(listOf(13, 6, 7, 30), stage.questions.map { it.textId?.number })
+        assertEquals(listOf("Help him", "Leave"), stage.questions[0].words)
+        assertTrue(after.isGlobalFlagSet(FlagBit(16)))
+    }
+
+    @Test
+    fun `with the quest taken and nothing to show, he wishes them luck`() {
+        val (after, stage) = metArmun(1, from = questAccepted)
+
+        val luck = stage.questions.single()
+        assertEquals(null, luck.textId)
+        assertEquals("\n     I wish you luck in your travels.", luck.spoken)
+        assertEquals(listOf(DialogueScene.MORE), luck.words)
+        assertTrue(luck.waitsToBeRead)
+        assertEquals(listOf(armun), luck.figures)
+        assertEquals(questAccepted.flags, after.flags)
+    }
+
+    @Test
+    fun `Keirgar brought back, even dead, is welcomed home and stays with the party`() {
+        val (after, stage) = metArmun(1, 1, from = questAccepted.withKeirgar())
+
+        assertEquals(listOf(25, 26), stage.questions.map { it.textId?.number })
+        assertTrue(stage.questions.all { it.waitsToBeRead && it.figures == listOf(armun) })
+        assertTrue(after.champions.any { it.name == "Keirgar" })
+        assertTrue(after.isGlobalFlagSet(FlagBit(19)))
+
+        val (_, again) = metArmun(1, from = after)
+        assertEquals(null, again.questions.single().textId)
+    }
+
+    @Test
+    fun `the potion wakes the king, who gives the wand`() {
+        val carrying = questAccepted.withThePotion()
+        assertEquals(1, carrying.champions.sumOf { who -> who.carrying.count { carrying.item(it)?.type == HEALING_POTION } })
+
+        val (after, stage) = metArmun(1, from = carrying)
+
+        val woken = stage.questions.single()
+        assertEquals(DialogueTextId(28), woken.textId)
+        assertTrue(woken.waitsToBeRead)
+        assertEquals(listOf(armunBesideTheKing, theKingAwake), woken.figures)
+        assertTrue(after.champions.none { who -> who.carrying.any { after.item(it)?.type == HEALING_POTION } })
+        assertEquals(carrying.copiesOnArmunsSquare(WAND_OF_SLIVIAS) + 1, after.copiesOnArmunsSquare(WAND_OF_SLIVIAS))
+        assertTrue(after.isGlobalFlagSet(FlagBit(20)))
+
+        val (_, again) = metArmun(1, from = after)
+        assertEquals(null, again.questions.single().textId)
+    }
+
+    @Test
+    fun `the prince and the potion in one visit are both answered, in that order`() {
+        val (after, stage) = metArmun(1, 1, 1, from = questAccepted.withKeirgar().withThePotion())
+
+        assertEquals(listOf(25, 26, 28), stage.questions.map { it.textId?.number })
+        assertTrue(after.isGlobalFlagSet(FlagBit(19)))
+        assertTrue(after.isGlobalFlagSet(FlagBit(20)))
+    }
+
+    @Test
+    fun `the quest and the prince in one visit run on from each other`() {
+        val (_, stage) = metArmun(1, 1, 1, 2, 1, 1, 1, from = beforeArmun.withKeirgar())
+
+        assertEquals(listOf(3, 4, 6, 7, 30, 25, 26), stage.questions.map { it.textId?.number })
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
         const val BONES_TEMPLATE = 33
@@ -738,5 +894,11 @@ class Eob1MeetingsTest {
         val KENKU_EGG = ItemTypeId(49)
         val SHIELD = ItemTypeId(27)
         const val CURSED = 0x20
+        val HEALING_POTION = ItemTypeId(6)
+
+        /** ITEM.DAT's entries for what Armun and the king hand over. */
+        val WAND_OF_SLIVIAS = ItemIndex(32)
+        val RATIONS = ItemIndex(55)
+        val STONE_MEDALLION = ItemIndex(62)
     }
 }

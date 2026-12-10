@@ -26,6 +26,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.NpcId
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptEvent
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptQuestion
+import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptStage
 import pl.pelotasplus.eyeofbeholder.data.model.Trigger
 import pl.pelotasplus.eyeofbeholder.data.model.TriggerFlags
@@ -342,12 +343,13 @@ class Eob1ScriptRulesTest {
         }
     }
 
-    /** The numbers name the second game's people; this first-game meeting is not written yet. */
+    /** The numbers name the second game's people as well as the first's. */
     @Test
     fun `a first-game meeting is not a second-game one`() = runBlocking {
         val run = ran(Encounter.NpcSequence(NpcId(1)))
-        assertEquals(1, run.notes.size)
-        assertEquals(0, run.questions)
+        assertEquals(emptyList(), run.notes)
+        assertEquals(DialogueTextId(3), run.firstAsked?.textId)
+        assertEquals(listOf("Hear proposal", "Leave"), run.firstAsked?.words)
     }
 
     @Test
@@ -424,7 +426,7 @@ class Eob1ScriptRulesTest {
         ).loadInf("LEVEL2.INF").getOrThrow()
     }
 
-    private class Ran(val world: GameState, val notes: List<String>, val questions: Int)
+    private class Ran(val world: GameState, val notes: List<String>, val questions: Int, val firstAsked: ScriptQuestion?)
 
     private suspend fun ran(
         token: ScriptToken,
@@ -441,6 +443,7 @@ class Eob1ScriptRulesTest {
     ): Ran {
         val notes = mutableListOf<String>()
         var questions = 0
+        var firstAsked: ScriptQuestion? = null
         val stage = object : ScriptStage by ScriptStage.silent() {
             override val pageOnShow: PartySlot? = pageOnShow
 
@@ -450,6 +453,7 @@ class Eob1ScriptRulesTest {
 
             override suspend fun ask(question: ScriptQuestion): DialogAnswer {
                 questions++
+                if (firstAsked == null) firstAsked = question
                 return DialogAnswer(1)
             }
         }
@@ -459,6 +463,6 @@ class Eob1ScriptRulesTest {
             state = from,
             stage = stage,
         )
-        return Ran(run.state, notes, questions)
+        return Ran(run.state, notes, questions, firstAsked)
     }
 }

@@ -11,7 +11,11 @@ import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.Discipline
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
+import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
+import pl.pelotasplus.eyeofbeholder.data.model.Item
+import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
+import pl.pelotasplus.eyeofbeholder.data.model.ItemTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.LevelScriptRunner
 import pl.pelotasplus.eyeofbeholder.data.model.Location
@@ -127,6 +131,30 @@ class Eob1ScreensGoldenTest {
     fun `Xanathar met`() =
         Goldens.check("eob1-met-xanathar", screen(meetingOn = 12 to Location(27, 7), arriving = Direction.EAST))
 
+    /** In the dwarves' hall on the fifth floor, with a proposal for the party. */
+    @Test
+    fun `Armun met`() =
+        Goldens.check("eob1-met-armun", screen(meetingOn = 5 to Location(15, 10), arriving = Direction.EAST))
+
+    /** Back with the potion once the quest is under way: Armun and the king he wakes, side by side. */
+    @Test
+    fun `the king woken`() =
+        Goldens.check(
+            "eob1-met-armun-king",
+            screen(meetingOn = 5 to Location(15, 10), arriving = Direction.EAST, prepared = { it.questUnderWayWithThePotion() }),
+        )
+
+    private val HEALING_POTION = ItemTypeId(6)
+
+    private fun GameState.questUnderWayWithThePotion(): GameState {
+        val asked = globalFlagSet(FlagBit(15)).globalFlagSet(FlagBit(16)).globalFlagSet(FlagBit(19))
+        val potion = asked.items.indexOfFirst { it.exists && it.location != Item.CARRIED && it.type == HEALING_POTION }
+        val made = asked.itemCopiedToCarry(ItemIndex(potion))!!
+        val who = made.world.champions[2]
+        val holding = who.copy(carrying = who.carrying.toMutableList().also { it[1] = made.slot })
+        return made.world.copy(champions = made.world.champions.toMutableList().also { it[2] = holding })
+    }
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
@@ -136,6 +164,7 @@ class Eob1ScreensGoldenTest {
         withTaghor: Boolean = false,
         meetingOn: Pair<Int, Location>? = null,
         arriving: Direction = Direction.NORTH,
+        prepared: (GameState) -> GameState = { it },
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -180,14 +209,14 @@ class Eob1ScreensGoldenTest {
             LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, itemTypes = types, game = game).onEvent(
                 triggers = inf.triggers,
                 event = ScriptEvent.PARTY_ENTERED,
-                state = GameState(party = PartyState(square, arriving), champions = party.champions, items = party.items),
+                state = prepared(GameState(party = PartyState(square, arriving), champions = party.champions, items = party.items)),
                 stage = stage,
                 at = square,
             )
             val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
             val world = stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world
             val question = stage.questions.first()
-            val figure = question.figures.single()
+            val figures = question.figures.map { it.drawnFrom(cps.loadCps(it.sheet).getOrThrow()) }
             val said = DialogueTextRepositoryImpl(resources).text(question.textId!!).getOrThrow().pages.joinToString("\n")
             val pages = DialogueScene.boxfulsLeft(
                 said, font, DialogueScene.ReadOff.TheStripBelow, alreadyRead = 0,
@@ -196,12 +225,13 @@ class Eob1ScreensGoldenTest {
             val morePages = pages.size > 1
             world to DialogueScene.layout(
                 frame = null,
-                portrait = figure.drawnFrom(cps.loadCps(figure.sheet).getOrThrow()),
+                portrait = figures.first(),
                 text = pages.first(),
                 buttonLabels = if (morePages) listOf(DialogueScene.MORE) else question.words,
                 font = font,
                 waitsToBeRead = morePages || question.waitsToBeRead,
                 waitButton = game.playField.waitButton,
+                alsoStanding = figures.drop(1),
             )
         }
         val at = met?.first?.party?.position ?: game.startingAt

@@ -30,6 +30,15 @@ internal object Eob1Meetings {
             stage.ask(question(text, listOf(DialogueScene.MORE), figures.toList(), waitsToBeRead = true))
         }
 
+        /** The same, for words that are not one of the dungeon's speeches. */
+        suspend fun reads(spoken: String, vararg figures: MetFigure) {
+            stage.ask(question(null, listOf(DialogueScene.MORE), figures.toList(), waitsToBeRead = true, spoken = spoken))
+        }
+
+        /** A copy of ITEM.DAT's [entry] put down in one of the corners ahead of the party. */
+        fun given(world: GameState, entry: ItemIndex): GameState =
+            world.itemCopied(entry, floor.level, world.party.position, world.letGoOf(world.party.facing, floor.dice))
+
         /** Which of [words] was chosen, counted from zero. */
         suspend fun asks(text: DialogueTextId, words: List<String>, vararg figures: MetFigure): Int =
             stage.ask(question(text, words, figures.toList(), waitsToBeRead = false)).number - 1
@@ -48,16 +57,18 @@ internal object Eob1Meetings {
         }
 
         private fun question(
-            text: DialogueTextId,
+            text: DialogueTextId?,
             words: List<String>,
             figures: List<MetFigure>,
             waitsToBeRead: Boolean,
+            spoken: String? = null,
         ) =
             ScriptQuestion(
                 textId = text,
                 buttons = emptyList(),
                 words = words,
                 scene = emptyList(),
+                spoken = spoken,
                 waitsToBeRead = waitsToBeRead,
                 figures = figures,
             )
@@ -91,6 +102,56 @@ internal object Eob1Meetings {
                     else -> break
                 }
             }
+            world
+        },
+        // The quest, the prince's return and the king's potion are each taken
+        // up in the same visit, in that order; only a visit that brings none
+        // of them ends in a wish of luck.
+        NpcId(1) to { state ->
+            val armun = standing(ARMUN)
+            var world = state
+            var answered = false
+
+            if (!world.isGlobalFlagSet(QUEST_ACCEPTED)) {
+                val reconsidering = world.isGlobalFlagSet(OFFER_HEARD)
+                world = world.globalFlagSet(OFFER_HEARD)
+                val heard = reconsidering || asks(DialogueTextId(3), HEAR_OR_LEAVE, armun) == 0
+                val offer = if (reconsidering) DialogueTextId(13) else DialogueTextId(4)
+                if (heard && asks(offer, HELP_OR_LEAVE, armun) == 0) {
+                    repeat(RATIONS_GIVEN) { world = given(world, RATIONS) }
+                    world = given(world, STONE_MEDALLION).globalFlagSet(QUEST_ACCEPTED)
+                    reads(DialogueTextId(6), armun)
+                    world = offeredAPlace(
+                        world,
+                        Eob1Npc.DOHRUM,
+                        asks = DialogueTextId(7),
+                        agreed = DialogueTextId(29),
+                        refused = DialogueTextId(30),
+                        armun,
+                    )
+                } else {
+                    reads(DialogueTextId(5), armun)
+                }
+                answered = true
+            }
+
+            if (!world.isGlobalFlagSet(PRINCE_WELCOMED) && world.champions.any { it.inTheParty && it.portrait == KEIRGARS_FACE }) {
+                reads(DialogueTextId(25), armun)
+                reads(DialogueTextId(26), armun)
+                world = world.globalFlagSet(PRINCE_WELCOMED)
+                answered = true
+            }
+
+            if (!world.isGlobalFlagSet(KING_WOKEN)) {
+                val relieved = world.partyRelievedOf(HEALING_POTION, GameState.ANYTHING)
+                if (relieved != world) {
+                    reads(DialogueTextId(28), standing(ARMUN, middle = BESIDE_THE_KING), standing(THE_KING_AWAKE, middle = THE_KING))
+                    world = given(relieved, WAND_OF_SLIVIAS).globalFlagSet(KING_WOKEN)
+                    answered = true
+                }
+            }
+
+            if (!answered) reads(GOOD_LUCK, armun)
             world
         },
         // Attacking sets everything on the floor that was waiting to see
@@ -156,6 +217,10 @@ internal object Eob1Meetings {
 
     private val TALKED_TO_TAGHOR = FlagBit(13)
     private val TAGHOR_TENDED = FlagBit(14)
+    private val OFFER_HEARD = FlagBit(15)
+    private val QUEST_ACCEPTED = FlagBit(16)
+    private val PRINCE_WELCOMED = FlagBit(19)
+    private val KING_WOKEN = FlagBit(20)
     private val SHINDIA_TO_BE_FOUGHT = FlagBit(21)
     private val PATROL_DEALT_WITH = FlagBit(22)
     private val SHINDIA_MET = FlagBit(23)
@@ -170,7 +235,19 @@ internal object Eob1Meetings {
     private val ATTACK_OR_BRIBE = listOf("Attack", "Bribe")
     private val SURRENDER_OR_ATTACK = listOf("Surrender", "Attack")
 
+    private val HEAR_OR_LEAVE = listOf("Hear proposal", "Leave")
+    private val HELP_OR_LEAVE = listOf("Help him", "Leave")
+    private const val GOOD_LUCK = "\n     I wish you luck in your travels."
+
     private val KENKU_EGG = ItemTypeId(49)
+    private val HEALING_POTION = ItemTypeId(6)
+    private val KEIRGARS_FACE = PortraitId(-9)
+
+    /** ITEM.DAT's entries for what Armun and the king hand over, copied each time. */
+    private val WAND_OF_SLIVIAS = ItemIndex(32)
+    private val RATIONS = ItemIndex(55)
+    private val STONE_MEDALLION = ItemIndex(62)
+    private const val RATIONS_GIVEN = 6
 
     private fun standing(shape: Int, middle: Int = MIDDLE, feet: Int = FLOOR) =
         MetFigure(SHEET, SHAPES[shape], middle, feet)
@@ -179,9 +256,13 @@ internal object Eob1Meetings {
     private const val MIDDLE = 88
     private const val FLOOR = 104
     private const val FLOATING = 88
+    private const val BESIDE_THE_KING = 60
+    private const val THE_KING = 116
 
+    private const val ARMUN = 0
     private const val WOUNDED_DWARF = 2
     private const val BOUND_PRINCE = 4
+    private const val THE_KING_AWAKE = 5
     private const val SHINDIA = 6
     private const val PATROL_LEADER = 7
     private const val DARK_ROBED_MAGE = 17

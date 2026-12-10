@@ -14,6 +14,8 @@ data class DialogueScene(
     val lines: List<String>,
     val buttons: List<Button>,
     val readOff: ReadOff = ReadOff.TheStripBelow,
+    /** Whoever else is met with the speaker, drawn after them, in order. */
+    val alsoStanding: List<Picture> = emptyList(),
 ) {
     /**
      * What a scene is read off, which is where its words go and what is
@@ -304,6 +306,7 @@ data class DialogueScene(
             waitsToBeRead: Boolean = false,
             readOff: ReadOff.Written = ReadOff.TheStripBelow,
             waitButton: WaitButton = PlayFieldLayout.EOB2.waitButton,
+            alsoStanding: List<Picture> = emptyList(),
         ): DialogueScene {
             val lines = font.wrap(text, readOff.textWidth)
             val buttonTop = (lines.size + 1) * font.height + readOff.textTop + 4
@@ -328,6 +331,7 @@ data class DialogueScene(
                     }
                 },
                 readOff = readOff,
+                alsoStanding = alsoStanding,
             )
         }
 
