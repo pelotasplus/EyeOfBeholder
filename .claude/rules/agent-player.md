@@ -42,7 +42,8 @@ else, so they can do nothing a player could not. Each ends with the
 observation it stopped on.
 
 - `walk` — moves as a list; stops when one is refused or goes nowhere, before
-  a step forward onto a square with something on its floor, when the party
+  a step forward onto a square with a picture on its floor (a plate, a pit, a
+  drain — not for things lying there), when the party
   change level, a monster comes within two squares, a dialogue or menu comes
   up, or someone is struck. Says what was seen lying about on the way. A
   step forward waits first for a half-open door ahead to finish moving.
@@ -63,7 +64,7 @@ observation it stopped on.
   afterwards (a book rests for a few seconds after every casting).
 - `wait_until` — `free`, `dialogue` or `no_dialogue`.
 - `map` — the floor as drawn from what `observe` told, north up, with what was
-  lying where and `o` on every square ever seen with something on its floor.
+  lying where and `o` on every square ever seen with a picture on its floor.
   It is the party's own paper map, so it is fair; the walkthrough's grid does
   not line up with the maze and cannot stand in for it.
 - `checkpoint` / `restore` — a named save through the camp menu, with a copy
