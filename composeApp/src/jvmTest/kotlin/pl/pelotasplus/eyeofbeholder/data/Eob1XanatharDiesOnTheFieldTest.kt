@@ -1,5 +1,12 @@
 package pl.pelotasplus.eyeofbeholder.data
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
@@ -128,7 +135,9 @@ class Eob1XanatharDiesOnTheFieldTest {
                 field.agentTime.advance(POLL)
                 waited += POLL
             }
-            val read = readTheEnding(field)
+            val ending = readTheEnding(field)
+            assertTrue(ending.wentBlack, "the screen did not fade to black before the new game")
+            val read = ending.read
 
             val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
             val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
@@ -213,24 +222,53 @@ class Eob1XanatharDiesOnTheFieldTest {
     private val resources = ResourceRepositoryImpl(GameTitle.EOB1)
     private val sounds = SoundRepositoryImpl(resources)
 
-    /** Every page of the ending put up, each answered as it comes, until the new game is open. */
-    private suspend fun readTheEnding(field: ThePlayField): List<SeenDialogue> {
-        val read = mutableListOf<SeenDialogue>()
-        var waited = 0L
-        while (field.viewModel.observation()?.level != 1 && waited < A_WHILE) {
-            val up = field.viewModel.observation()?.dialogue
-            if (up != null && up != read.lastOrNull()) {
-                read += up
-                assertNull(field.viewModel.act(AgentAction.Answer(0)))
+    private class Ending(val read: List<SeenDialogue>, val wentBlack: Boolean)
+
+    /**
+     * Every page of the ending put up, each answered as it comes, until the
+     * new game is open; and whether the screen was ever wholly black on the
+     * way. Every frame is kept as it is put up rather than polled, and judged
+     * afterwards: the black one lasts only until the new game is drawn.
+     */
+    private suspend fun readTheEnding(field: ThePlayField): Ending = coroutineScope {
+        val frames = mutableListOf<ImageBitmap>()
+        val watching = launch(Dispatchers.Unconfined) {
+            field.viewModel.state.map { it.viewPort }.distinctUntilChanged().collect { frame ->
+                if (frame != null) synchronized(frames) { frames += frame }
             }
-            field.agentTime.advance(POLL)
-            waited += POLL
         }
-        return read
+        val read = mutableListOf<SeenDialogue>()
+        try {
+            var waited = 0L
+            while (field.viewModel.observation()?.level != 1 && waited < A_WHILE) {
+                val up = field.viewModel.observation()?.dialogue
+                if (up != null && up != read.lastOrNull()) {
+                    read += up
+                    assertNull(field.viewModel.act(AgentAction.Answer(0)))
+                }
+                field.agentTime.advance(POLL)
+                waited += POLL
+            }
+        } finally {
+            watching.cancel()
+        }
+        Ending(read, synchronized(frames) { frames.toList() }.any { it.isBlack() })
     }
 
-    /** Text 51 a boxful at a time, every word of it, each page read off with MORE. */
-    private suspend fun assertTheEndingRead(read: List<SeenDialogue>) {
+    private fun ImageBitmap.isBlack(): Boolean {
+        val pixels = toPixelMap()
+        return (0 until width).all { x ->
+            (0 until height).all { y -> pixels[x, y].let { it.red == 0f && it.green == 0f && it.blue == 0f } }
+        }
+    }
+
+    /**
+     * Text 51 a boxful at a time, every word of it, each page read off with
+     * MORE; then the screen faded to black before the new game.
+     */
+    private suspend fun assertTheEndingRead(ending: Ending) {
+        assertTrue(ending.wentBlack, "the screen did not fade to black before the new game")
+        val read = ending.read
         val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
         val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
         val pages = TheFirstEnding.pages(text, font)

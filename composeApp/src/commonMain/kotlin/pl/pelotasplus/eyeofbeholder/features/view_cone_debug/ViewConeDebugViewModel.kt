@@ -23,6 +23,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.LaidOnAChampion
 import pl.pelotasplus.eyeofbeholder.data.model.Race
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
 import pl.pelotasplus.eyeofbeholder.data.model.CutScene
+import pl.pelotasplus.eyeofbeholder.data.model.FadeToBlack
 import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
 import pl.pelotasplus.eyeofbeholder.data.model.PaletteIndex
@@ -132,6 +133,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.OnAPlate
 import pl.pelotasplus.eyeofbeholder.data.model.Palette
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
+import pl.pelotasplus.eyeofbeholder.data.model.RGB
+import pl.pelotasplus.eyeofbeholder.data.model.imageOf
 import pl.pelotasplus.eyeofbeholder.data.model.Debugging
 import pl.pelotasplus.eyeofbeholder.data.model.Preferences
 import pl.pelotasplus.eyeofbeholder.data.model.Rest
@@ -590,7 +593,7 @@ class ViewConeDebugViewModel(
     private var lastScreen: PlayField? = null
 
     /** The screen as it was last drawn, as a PNG, or none before the first. */
-    override fun frame(): ByteArray? = (sceneScreen?.getRows() ?: lastScreen?.getRows())?.let(Png::of)
+    override fun frame(): ByteArray? = (sceneScreen?.getRows() ?: fadedScreen ?: lastScreen?.getRows())?.let(Png::of)
 
     /**
      * An agent doing what a player does — see [AgentAction] — by the same
@@ -2048,7 +2051,7 @@ class ViewConeDebugViewModel(
             GameTitle.EOB2 -> playTheEnding()
             GameTitle.EOB1 -> {
                 playTheFirstEnding()
-                Diagnostics.notWrittenYet("the first game's fade at the end")
+                fadeToBlack()
                 startAgain()
             }
         }
@@ -2096,6 +2099,33 @@ class ViewConeDebugViewModel(
             true
         }
     }
+
+    /**
+     * The play field as the ending left it, its colours taken down to black.
+     *
+     * The screen is the fade's until it is over: a door, a teleporter or a
+     * page turned still redraw the play field on clocks of their own, and any
+     * of them would put the dungeon back at full brightness mid-fade.
+     */
+    private suspend fun fadeToBlack() {
+        val inf = _state.value.inf ?: return
+        val viewPort = drawn ?: return
+        paint(viewPort, inf.subLevels[_state.value.subLevel].palette)
+        val screen = lastScreen?.getRows() ?: return
+        theScreenIsGivenOver = true
+        try {
+            FadeToBlack(screen).steps.forEach { step ->
+                fadedScreen = step.rows
+                _state.update { it.copy(viewPort = imageOf(step.rows, PlayField.WIDTH, PlayField.HEIGHT), held = null) }
+                tick(step.thenWait)
+            }
+        } finally {
+            theScreenIsGivenOver = false
+        }
+    }
+
+    /** What the screen shows from the fade until the play field is next drawn. */
+    private var fadedScreen: List<List<RGB>>? = null
 
     /**
      * Everything the game had going stopped: its clocks, its sounds, and the
@@ -6608,7 +6638,10 @@ class ViewConeDebugViewModel(
                     book = openBook,
                     bookResting = openBook?.whose in restingBooks,
                 )
-                .also { lastScreen = it }
+                .also {
+                    lastScreen = it
+                    fadedScreen = null
+                }
                 .toImageBitmap()
         } else {
             // the frame art failed to load; still show the raw view
