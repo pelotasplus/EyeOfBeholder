@@ -52,6 +52,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace.SOUTH_WEST
  *   script runs kills the first monster more than three squares off, paid
  *   for and searched as if the party had.
  * @property shotReadiness how long a monster that may shoot waits between shots.
+ * @property killingItWinsTheGame the kind whose death, however it comes, is
+ *   the end of the game; null where the game is won some other way.
  */
 data class MonsterRules(
     val recoloursBySlot: Boolean,
@@ -71,6 +73,7 @@ data class MonsterRules(
     val spawnEvicts: Boolean,
     val cullsWhenFull: Boolean,
     val shotReadiness: ShotReadiness,
+    val killingItWinsTheGame: MonsterTypeId?,
 ) {
     /**
      * The global flags a level reads about one kind's waiting camp: [killed]
@@ -130,6 +133,7 @@ data class MonsterRules(
             spawnEvicts = false,
             cullsWhenFull = true,
             shotReadiness = ShotReadiness.EveryNth(waits = 5),
+            killingItWinsTheGame = MonsterTypeId(21),
         )
         val EOB2 = MonsterRules(
             recoloursBySlot = true,
@@ -154,6 +158,7 @@ data class MonsterRules(
             spawnEvicts = true,
             cullsWhenFull = false,
             shotReadiness = ShotReadiness.RaceAD3,
+            killingItWinsTheGame = null,
         )
 
         /**

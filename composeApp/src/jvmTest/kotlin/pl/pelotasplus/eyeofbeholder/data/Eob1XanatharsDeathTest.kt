@@ -85,12 +85,13 @@ class Eob1XanatharsDeathTest {
             listOf(
                 RecordingStage.Beat.Played(TrackIndex(28), Volume.FULL),
                 RecordingStage.Beat.TookTheScreen,
-                RecordingStage.Beat.Shown(after),
+                RecordingStage.Beat.Shown(after.copy(theEndingIsOwed = false)),
                 RecordingStage.Beat.PlayedXanatharsDeath,
             ),
             stage.beats,
         )
         assertTrue(after.isGlobalFlagSet(FlagBit(12)))
+        assertTrue(after.theEndingIsOwed, "his death did not win the game")
     }
 
     @Test
@@ -100,6 +101,7 @@ class Eob1XanatharsDeathTest {
         assertEquals(Direction.SOUTH, after.party.facing)
         assertEquals(emptyList(), stage.beats)
         assertFalse(after.isGlobalFlagSet(FlagBit(12)))
+        assertFalse(after.theEndingIsOwed)
     }
 
     private companion object {

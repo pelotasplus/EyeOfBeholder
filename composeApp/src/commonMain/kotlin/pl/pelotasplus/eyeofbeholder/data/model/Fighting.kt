@@ -228,8 +228,9 @@ fun GameState.paidForAndSearched(
     rules: MonsterRules = MonsterRules.EOB2,
 ): GameState {
     val worth = kinds.firstOrNull { it.id == killed.type.value }?.experience ?: 0
-    return partyEarns(XpPoints(worth.toLong()), dice)
+    val searched = partyEarns(XpPoints(worth.toLong()), dice)
         .whatAMonsterDrops(killed, level, dice, rules.weaponDropsOneTimeIn)
+    return if (killed.type == rules.killingItWinsTheGame) searched.copy(theEndingIsOwed = true) else searched
 }
 
 /**

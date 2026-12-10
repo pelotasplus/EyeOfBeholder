@@ -202,6 +202,20 @@ class Eob1FightingTest {
         assertEquals(1, keptIt.lyingWhereItDied() - world.lyingWhereItDied(), "the one in two did not come up")
     }
 
+    /** However he falls — a blade, a spell, the floor making room — Xanathar killed wins the game. */
+    @Test
+    fun `killing Xanathar owes the ending, and nothing else does`() {
+        val xanathar = aKobold.copy(location = Location(5, 5), type = XANATHAR)
+        val world = facing(xanathar, Location(5, 5))
+
+        assertTrue(world.paidForAndSearched(xanathar, kinds, level = 12, dice = alwaysTheHighest, rules = MonsterRules.EOB1).theEndingIsOwed)
+        assertFalse(world.paidForAndSearched(aKobold, kinds, level = 1, dice = alwaysTheHighest, rules = MonsterRules.EOB1).theEndingIsOwed)
+        assertFalse(
+            world.paidForAndSearched(xanathar, kinds, level = 12, dice = alwaysTheHighest, rules = MonsterRules.EOB2).theEndingIsOwed,
+            "the second game's kind 21 is somebody else",
+        )
+    }
+
     private fun GameState.lyingWhereItDied() =
         items.count { it.location == Location(5, 5) && it.place == SquarePlace.NORTH_WEST && it.level == 1 }
 
@@ -293,6 +307,7 @@ class Eob1FightingTest {
     private companion object {
         const val KOBOLD = 0
         const val SKELETON = 2
+        val XANATHAR = MonsterTypeId(21)
         const val DWARF = 7
 
         /** The global bits a level's scripts read: 0x4 for a dwarf killed waiting, 0x40000 for the camp turned. */

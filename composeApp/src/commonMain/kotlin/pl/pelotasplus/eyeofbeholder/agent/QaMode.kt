@@ -53,6 +53,11 @@ sealed interface QaSetup {
     @SerialName("paralyse")
     data class Paralyse(val champion: Int) : QaSetup
 
+    /** The monster straight in front of the party left on one hit point, so whatever lands next kills it. */
+    @Serializable
+    @SerialName("bring_low")
+    data object BringLow : QaSetup
+
     /** Every champion back to full hit points, and nothing else changed. */
     @Serializable
     @SerialName("heal")

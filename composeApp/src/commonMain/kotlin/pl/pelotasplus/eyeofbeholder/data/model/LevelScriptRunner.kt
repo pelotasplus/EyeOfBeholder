@@ -951,6 +951,7 @@ class LevelScriptRunner(
                         Encounter.XanatharsDeath -> {
                             stage.show(state)
                             stage.playsXanatharsDeath()
+                            state = state.copy(theEndingIsOwed = true)
                             return stop()
                         }
                     }

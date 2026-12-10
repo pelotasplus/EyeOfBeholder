@@ -10,7 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -349,6 +351,9 @@ class ViewConeDebugViewModel(
     /** The scripts the floor has set off, the front one holding the world. */
     private val playing = ScriptsInTurn(viewModelScope)
 
+    /** How many times the game has been begun again, which a script set off before that belongs to none of. */
+    private var gamesBegun = 0
+
     /** Steps taken since the floor last restocked — see [countedTheStep]. */
     private var stepsWalked = 0
 
@@ -477,6 +482,19 @@ class ViewConeDebugViewModel(
         State(game = GameState(party = PartyState(position = game.startingAt, facing = game.startingFacing))),
     )
     val state = _state.asStateFlow()
+
+    // The game is won wherever the killing blow came from — a swing, a spell
+    // landing on the fight clock, the floor making room, a script — so it is
+    // noticed here rather than at each of them. And it is acted on from here,
+    // in a coroutine of its own: beginning again stops the clocks, and a clock
+    // that stopped itself would be stopped halfway through its own turn.
+    init {
+        viewModelScope.launch {
+            _state.map { it.game.theEndingIsOwed }.distinctUntilChanged().collect { owed ->
+                if (owed) theGameIsWon()
+            }
+        }
+    }
 
     /**
      * Why [event] would be turned away now, or nothing where it would be
@@ -952,6 +970,24 @@ class ViewConeDebugViewModel(
                 turnedAway(event)?.let { why -> return "Not done: $why." }
                 onEvent(event)
                 return null
+            }
+
+            QaSetup.BringLow -> {
+                val ahead = world.party.facing.oneStepFrom(world.party.position)
+                if (world.monsters.none { it.location == ahead && it.couldBeHurt }) return "Nothing stands in front of the party."
+                _state.update {
+                    it.copy(
+                        game = it.game.copy(
+                            monsters = it.game.monsters.map { monster ->
+                                if (monster.location == ahead && monster.couldBeHurt) {
+                                    monster.copy(hitPoints = monster.hitPoints.copy(current = 1))
+                                } else {
+                                    monster
+                                }
+                            },
+                        ),
+                    )
+                }
             }
 
             QaSetup.Heal -> _state.update {
@@ -1984,13 +2020,42 @@ class ViewConeDebugViewModel(
     /** The font the ending is written in, which is the larger of the two. */
     private val THE_ENDINGS_FONT = "FONT8.FNT"
 
+    /** Plays the ending the game has just been won, and begins a new one. */
+    private suspend fun theGameIsWon() {
+        _state.update { it.copy(game = it.game.copy(theEndingIsOwed = false)) }
+        fighting?.cancel()
+        when (game) {
+            GameTitle.EOB2 -> playTheEnding()
+            GameTitle.EOB1 -> {
+                Diagnostics.notWrittenYet("the first game's ending; a new game is begun instead")
+                startAgain()
+            }
+        }
+    }
+
     /** The party as a new game has them, standing where a new game starts. */
     private suspend fun startAgain() {
         offeredAfterLosing = false
         heldForTheSwing = null
-        fighting?.cancel()
+        listOf(fighting, casting, sleeping, fading, defending, recoveringHands, fadingDamage, burning)
+            .forEach { it?.cancel() }
+
+        // A script set off in the old game, or still running in it, would
+        // otherwise go on to run in this one, on the floor it was set off on.
+        gamesBegun++
+        scriptHasTheParty = false
+        scriptIsSpeaking = false
+        speaker = null
+        audioSink.stopAll()
+        sounding = null
+        stepsWalked = 0
+        stepStillRunning = 0
+
+        // No floor is open until the first one is: the one that was open
+        // would otherwise be filed as left empty in a game never played on it.
         _state.update {
             it.copy(
+                inf = null,
                 game = GameState(
                     party = PartyState(
                         position = game.startingAt,
@@ -3204,11 +3269,7 @@ class ViewConeDebugViewModel(
      * of one flag and out again.
      */
     private suspend fun showAnyChangeOwed() {
-        if (_state.value.game.theEndingIsOwed) {
-            _state.update { it.copy(game = it.game.copy(theEndingIsOwed = false)) }
-            playTheEnding()
-            return
-        }
+        if (_state.value.game.theEndingIsOwed) return
 
         val changed = _state.value.game.anythingChanging ?: return
 
@@ -5684,7 +5745,9 @@ class ViewConeDebugViewModel(
         val answered = inf.triggers.any { it.location == at && it.flags.reactsTo(event) }
         if (!answered) return false
 
+        val setOffIn = gamesBegun
         playing.next {
+            if (gamesBegun != setOffIn) return@next
             scriptHasTheParty = false
             val began = _state.value.game
             val run = runner.onEvent(
@@ -5697,6 +5760,8 @@ class ViewConeDebugViewModel(
                 cast = cast,
                 byItself = byItself,
             )
+            if (gamesBegun != setOffIn) return@next
+
             // Whatever the script left on screen goes with it. Scripts end
             // without closing the box they last wrote in — the one that walks
             // the party downstairs says so and changes level on the next
@@ -5716,6 +5781,11 @@ class ViewConeDebugViewModel(
                 )
             }
             speaker = null
+
+            // A script can win the game, and the party are not let go on the
+            // floor it was won on: they are held until the new game lets them go.
+            if (_state.value.game.theEndingIsOwed) return@next
+
             scriptHasTheParty = false
             scriptIsSpeaking = false
 

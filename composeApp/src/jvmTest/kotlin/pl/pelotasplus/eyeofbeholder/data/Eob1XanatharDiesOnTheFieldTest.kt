@@ -22,12 +22,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The trap on the twelfth floor sprung on the field: the party step onto
  * (28,16) with Xanathar on the spikes in front of it, and his death is played
  * there, holding them while it lasts and heard as it plays. A script holding
- * the party holds the monsters too, so he does not fight on through it.
+ * the party holds the monsters too, so he does not fight on through it, and
+ * once it is over the game has been won.
  */
 @Category(NeedsGameData::class)
 class Eob1XanatharDiesOnTheFieldTest {
@@ -63,12 +65,18 @@ class Eob1XanatharDiesOnTheFieldTest {
             assertEquals(HELD_BY_THE_SCRIPT, dying.busy, "the party were let go before he had finished dying")
             assertEquals(unhurt, dying.party.map { it.hitPoints }, "he fought on while he died")
 
+            // His death wins the game, which is then begun again: the party
+            // are let go where the game starts, never back beside him. Between
+            // the two no floor is open at all, and nothing is told.
             var waited = 0L
-            while (field.viewModel.observation()?.busy == HELD_BY_THE_SCRIPT && waited < rest + A_MARGIN) {
+            fun stillHeld() = field.viewModel.observation().let { it == null || it.busy == HELD_BY_THE_SCRIPT }
+            while (stillHeld() && waited < rest + A_MARGIN) {
                 field.agentTime.advance(POLL)
                 waited += POLL
             }
-            assertNotEquals(HELD_BY_THE_SCRIPT, field.viewModel.observation()?.busy, "the party were still held after he had died")
+            val letGo = requireNotNull(field.viewModel.observation()) { "the party were still held after he had died" }
+            assertNotEquals(HELD_BY_THE_SCRIPT, letGo.busy, "the party were still held after he had died")
+            assertEquals(Triple(1, GameTitle.EOB1.startingAt, GameTitle.EOB1.startingFacing), Triple(letGo.level, letGo.at, letGo.facing), "the party were let go on his floor")
 
             val falling = requireNotNull(SoundRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).clip(SoundBank("ADLIB"), A_PANE_DROPPING).getOrThrow())
             val heardFalling = synchronized(heard.clips) { heard.clips.count { it.samples.contentEquals(falling.samples) } }
@@ -78,8 +86,49 @@ class Eob1XanatharDiesOnTheFieldTest {
         }
     }
 
+    /**
+     * Xanathar a square ahead on one hit point, and daggers thrown at him
+     * until one lands: a kill made on the fight clock rather than by a hand.
+     * A new game is then what the party are in: on the first floor, with its
+     * champions and its dungeon, and nothing remembered of the floor he fell
+     * on.
+     */
+    @Test
+    fun `killed by a dagger in flight, he wins a new game with its party`() = runBlocking {
+        val field = ThePlayField(GameTitle.EOB1)
+        try {
+            field.opened("LEVEL12.INF", Location(28, 15), Direction.SOUTH)
+            field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+            assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(XANATHAR, ahead = 1)))
+            assertNull(field.viewModel.setUp(QaSetup.BringLow))
+
+            field.agentTime.takeOver()
+            var tries = 0
+            while (field.viewModel.observation()?.level == XANATHAR_DIES_ON && tries < MANY_TRIES) {
+                field.viewModel.setUp(QaSetup.GiveItem(A_DAGGER))
+                    ?: field.viewModel.act(AgentAction.Throw(AgentAction.Side.LEFT))
+                field.agentTime.advance(A_TURN)
+                tries++
+            }
+
+            field.until("a new game") { field.viewModel.observation()?.level == 1 }
+            field.agentTime.advance(A_TURN)
+            val begun = field.viewModel.state.value
+            assertEquals(GameTitle.EOB1.startingAt, begun.game.party.position)
+            assertTrue(begun.game.champions.isNotEmpty(), "the new game has nobody in it")
+            assertTrue(begun.game.items.isNotEmpty(), "the new game has nothing lying in it")
+            assertNull(begun.game.remembersOn(XANATHAR_DIES_ON), "the new game remembers the floor he fell on")
+        } finally {
+            field.leave()
+        }
+    }
+
     private companion object {
         const val XANATHAR = "xanath"
+        const val XANATHAR_DIES_ON = 12
+        const val A_DAGGER = "dagger"
+        const val A_TURN = 500L
+        const val MANY_TRIES = 40
 
         /** What the agent is told while a script has the party, which a fight or a menu would not say. */
         const val HELD_BY_THE_SCRIPT = "a script is moving the party"

@@ -86,9 +86,10 @@ data class GameState(
     /**
      * Whether the game has been won and the ending not yet played.
      *
-     * There is one way to set it and one thing to do about it, and the two are
-     * far apart: the blow lands in the model and the ending is played over the
-     * whole screen, so it is left here as a note to whoever owns the screen.
+     * Setting it and acting on it are far apart: the game is won in the model
+     * — by a killing blow, or by a script playing the death that wins it — and
+     * the ending is played over the whole screen, so it is left here as a note
+     * to whoever owns the screen.
      */
     val theEndingIsOwed: Boolean = false,
 
