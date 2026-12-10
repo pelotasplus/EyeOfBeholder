@@ -328,6 +328,92 @@ class Eob1MeetingsTest {
         assertEquals(partyOfSix.champions.take(5).map { it.name } + "Taghor", after.champions.map { it.name })
     }
 
+    // --- Prince Keirgar, bound on the tenth floor -------------------------------
+
+    private val keirgarsSquare = Location(16, 28)
+    private val keirgar = MetFigure(OUTTAKE, SheetBox(192, 0, 40, 56), middle = 88, feet = 104)
+
+    private fun metKeirgar(vararg answers: Int, from: GameState = party.copy(party = PartyState(keirgarsSquare, Direction.NORTH))): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(10, keirgarsSquare, stage, from) to stage
+    }
+
+    @Test
+    fun `Keirgar is found bound, and the party asked what to do with him`() {
+        val (_, stage) = metKeirgar(3)
+
+        val question = stage.questions.single()
+        assertEquals(DialogueTextId(22), question.textId)
+        assertEquals(listOf("Free Him", "Kill Him", "Leave"), question.words)
+        assertEquals(listOf(keirgar), question.figures)
+    }
+
+    @Test
+    fun `the view is drawn turned to Keirgar before he appears`() {
+        val (_, stage) = metKeirgar(3)
+
+        val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+        val lastShown = stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last()
+        assertEquals(Direction.EAST, lastShown.world.party.facing)
+    }
+
+    @Test
+    fun `freed, he asks to come along, and joins in the first free place`() {
+        val (after, stage) = metKeirgar(1, 1, 1)
+
+        assertEquals(listOf(22, 27, 44), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(NpcMeeting.YES, NpcMeeting.NO), stage.questions[1].words)
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[2].words)
+        assertTrue(stage.questions.all { it.figures == listOf(keirgar) })
+        val place = party.champions.indexOfFirst { !it.inTheParty }
+        assertEquals("Keirgar", after.champions[place].name)
+        assertEquals(PortraitId(-9), after.champions[place].portrait)
+        assertTrue(after.champions[place].inTheParty)
+        assertTrue(after.isGlobalFlagSet(FlagBit(26)))
+    }
+
+    @Test
+    fun `freed and turned down, he wanders off`() {
+        val (after, stage) = metKeirgar(1, 2, 1)
+
+        assertEquals(listOf(22, 27, 45), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[2].words)
+        assertTrue(stage.questions.all { it.figures == listOf(keirgar) })
+        assertTrue(after.champions.none { it.name == "Keirgar" })
+        assertTrue(after.isGlobalFlagSet(FlagBit(26)))
+    }
+
+    @Test
+    fun `killing him is read, and he never joins`() {
+        val (after, stage) = metKeirgar(2, 1)
+
+        assertEquals(listOf(22, 31), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[1].words)
+        assertTrue(stage.questions[1].waitsToBeRead)
+        assertTrue(stage.questions.all { it.figures == listOf(keirgar) })
+        assertTrue(after.champions.none { it.name == "Keirgar" })
+        assertTrue(after.isGlobalFlagSet(FlagBit(26)))
+    }
+
+    @Test
+    fun `leaving Keirgar remembers nothing, so he is met again`() {
+        val (after, _) = metKeirgar(3)
+        assertFalse(after.isGlobalFlagSet(FlagBit(26)))
+
+        val (_, again) = metKeirgar(3, from = after)
+        assertEquals(listOf(22), again.questions.map { it.textId?.number })
+    }
+
+    @Test
+    fun `once freed or killed he is not met again`() {
+        listOf(intArrayOf(1, 1, 1), intArrayOf(1, 2, 1), intArrayOf(2, 1)).forEach { answers ->
+            val (after, _) = metKeirgar(*answers)
+            val again = RecordingStage()
+            walkedOnto(10, keirgarsSquare, again, from = after)
+            assertEquals(emptyList(), again.questions)
+        }
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
         const val BONES_TEMPLATE = 33

@@ -95,13 +95,34 @@ internal object Eob1Meetings {
             reads(DialogueTextId(21), standing(DARK_ROBED_MAGE))
             state.globalFlagSet(FlagBit(24))
         },
+        // Only leaving him bound lets him be met again.
+        NpcId(7) to { state ->
+            val keirgar = standing(BOUND_PRINCE)
+            when (asks(DialogueTextId(22), FREE_KILL_OR_LEAVE, keirgar)) {
+                0 -> offeredAPlace(
+                    state,
+                    Eob1Npc.KEIRGAR,
+                    asks = DialogueTextId(27),
+                    agreed = DialogueTextId(44),
+                    refused = DialogueTextId(45),
+                    keirgar,
+                ).globalFlagSet(KEIRGAR_SEEN_TO)
+                1 -> {
+                    reads(DialogueTextId(31), keirgar)
+                    state.globalFlagSet(KEIRGAR_SEEN_TO)
+                }
+                else -> state
+            }
+        },
     )
 
     private val TALKED_TO_TAGHOR = FlagBit(13)
     private val TAGHOR_TENDED = FlagBit(14)
+    private val KEIRGAR_SEEN_TO = FlagBit(26)
 
     private val TEND_TALK_OR_LEAVE = listOf("Tend his wounds", "Talk", "Leave")
     private val TEND_OR_LEAVE = listOf("Tend his wounds", "Leave")
+    private val FREE_KILL_OR_LEAVE = listOf("Free Him", "Kill Him", "Leave")
 
     private fun standing(shape: Int, middle: Int = MIDDLE, feet: Int = FLOOR) =
         MetFigure(SHEET, SHAPES[shape], middle, feet)
@@ -111,6 +132,7 @@ internal object Eob1Meetings {
     private const val FLOOR = 104
 
     private const val WOUNDED_DWARF = 2
+    private const val BOUND_PRINCE = 4
     private const val DARK_ROBED_MAGE = 17
 
     /**
