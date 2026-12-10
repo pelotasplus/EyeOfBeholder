@@ -33,9 +33,9 @@ import kotlin.test.assertTrue
  * scripts act only on a party facing one way: none may throw, and none may
  * reach anything not written yet.
  *
- * The one set piece left, the finale on the twelfth floor, plays when a
- * monster stands on the spiked square (28,17) as the party step onto (28,16);
- * the floors here hold no monsters, so it is not reached.
+ * Each is also run with a monster standing beside the trigger, on each side
+ * in turn, since a script can ask whether something stands next to it. That
+ * is how the game is won, so at least one run must win it.
  *
  * What it cannot see: branches behind a carried item (every portal wants a
  * stone gem in the hand), behind flags no trigger sets on its own, and behind
@@ -74,28 +74,40 @@ class Eob1EveryTriggerTest {
         }
 
         var ran = 0
+        var won = 0
         for (level in 1..LEVELS) {
             val inf = infs.loadInf("LEVEL$level.INF").getOrThrow()
             val runner = LevelScriptRunner(script = inf.script, level = level, itemTypes = types, game = game)
+            val aMonster = inf.monsterInstances.first()
             for (trigger in inf.triggers) {
+                val monsterAtEach = listOf(null) + Direction.entries.map { it.oneStepFrom(trigger.location) }
                 for (event in ScriptEvent.entries.filter { trigger.flags.reactsTo(it) }) {
                     for (facing in Direction.entries) {
-                        val world = GameState(
-                            party = PartyState(trigger.location, facing),
-                            champions = party.champions,
-                            items = party.items,
-                        ).arrivingAt(level, places = emptyList(), maz = inf.subLevels.first().maz)
-                        where = "level $level ${trigger.location} facing $facing on $event"
-                        runCatching {
-                            runner.onEvent(listOf(trigger), event, world, stage, at = trigger.location)
-                        }.onFailure { throw AssertionError(where, it) }
-                        ran++
+                        for (monsterAt in monsterAtEach) {
+                            val world = GameState(
+                                party = PartyState(trigger.location, facing),
+                                champions = party.champions,
+                                items = party.items,
+                            ).arrivingAt(
+                                level,
+                                places = listOfNotNull(monsterAt?.let { aMonster.copy(location = it) }),
+                                maz = inf.subLevels.first().maz,
+                            )
+                            where = "level $level ${trigger.location} facing $facing on $event" +
+                                (monsterAt?.let { ", a monster on $it" } ?: "")
+                            val after = runCatching {
+                                runner.onEvent(listOf(trigger), event, world, stage, at = trigger.location)
+                            }.getOrElse { throw AssertionError(where, it) }
+                            if (after.state.theEndingIsOwed) won++
+                            ran++
+                        }
                     }
                 }
             }
         }
 
         assertTrue(ran > 0)
+        assertTrue(won > 0, "no trigger won the game")
         assertEquals(emptyList(), gaps.sorted())
     }
 
