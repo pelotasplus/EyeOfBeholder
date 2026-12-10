@@ -94,6 +94,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.model.laidOut
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
+import pl.pelotasplus.eyeofbeholder.data.model.XanatharsDeath
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
 import pl.pelotasplus.eyeofbeholder.data.model.InventorySlot
 import pl.pelotasplus.eyeofbeholder.data.model.inventorySlotAt
@@ -343,6 +344,7 @@ class ViewConeDebugViewModel(
     /** The archway standing over the view, while one is opening. */
     private var portalShowing: ThePortal.Showing? = null
     private var lightningShowing: ALightningColumn? = null
+    private var xanatharDying: XanatharsDeath.Drawing? = null
 
     /** The scripts the floor has set off, the front one holding the world. */
     private val playing = ScriptsInTurn(viewModelScope)
@@ -5978,8 +5980,27 @@ class ViewConeDebugViewModel(
             }
         }
 
-        override suspend fun playsXanatharsDeath() =
-            notImplemented("Xanathar's death is not played yet, the game goes on unwon")
+        override suspend fun playsXanatharsDeath() {
+            val (dying, crumbling, glass) = XanatharsDeath.Sheet.entries.map { pictureCalled(it.file) }
+            if (dying == null || crumbling == null || glass == null) {
+                notImplemented("Xanathar's death, whose pictures would not load")
+                return
+            }
+
+            try {
+                XanatharsDeath.STEPS.forEachIndexed { at, step ->
+                    xanatharDying = XanatharsDeath.Drawing(XanatharsDeath.showingAt(at), dying, crumbling, glass)
+                    drawViewPort()
+                    step.sounds.forEach { track ->
+                        viewModelScope.launch { playTrack(track, alongside = true) }
+                    }
+                    hold(step.holds)
+                }
+            } finally {
+                xanatharDying = null
+                drawViewPort()
+            }
+        }
 
         override suspend fun opensThePortal() {
             val arch = pictureCalled("PORTALA.CPS")
@@ -6436,6 +6457,7 @@ class ViewConeDebugViewModel(
                     swapping = _state.value.swapping
                         ?.takeIf { !_state.value.swapShowing },
                     portal = portalShowing,
+                    xanatharsDeath = xanatharDying,
                     shielded = _state.value.game.partyShielded,
                     underASpell = { whom -> _state.value.game.running.framedRed(whom) },
                     framedYellow = { whom -> _state.value.game.running.framedYellow(whom) },
