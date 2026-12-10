@@ -39,10 +39,16 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             untilFree()
             val before = observe()
             if (move.lowercase() == "forward") {
-                before?.let(::floorAhead)?.let { floor ->
+                var ready = before
+                if (before != null && doorMovingAhead(before)) {
+                    val (now, why) = untilTheDoorAheadStops(before)
+                    why?.let { return Outcome(said("Stopped after $made of ${moves.size} while the door ahead moved: $it."), now) }
+                    ready = now
+                }
+                ready?.let(::floorAhead)?.let { floor ->
                     return Outcome(
                         said("Stopped after $made of ${moves.size}: the floor ahead shows $floor; step onto it with act, or step_when_clear if it comes and goes."),
-                        before,
+                        ready,
                     )
                 }
             }
@@ -560,6 +566,26 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         }
     }
 
+    /**
+     * What is seen once the door ahead has stopped, or why the walk should
+     * stop first: the wait is game time, so anything a step stops for can
+     * happen during it.
+     */
+    private suspend fun untilTheDoorAheadStops(before: JsonObject): Pair<JsonObject?, String?> {
+        var waited = 0L
+        while (true) {
+            wait(POLL)
+            waited += POLL
+            val now = observe() ?: return null to "the game gave no observation"
+            if (now["level"] != before["level"] || now["at"] != before["at"]) return now to "the party were moved"
+            stopFor(before, now)?.let { return now to it }
+            if (!doorMovingAhead(now) || waited >= MOST_A_DOOR_TAKES) {
+                untilFree()
+                return observe() to null
+            }
+        }
+    }
+
     private suspend fun observe(): JsonObject? =
         (game.ask("observe")["result"] as? JsonObject)?.also(map::saw)
 
@@ -649,6 +675,9 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         const val POLL = 100L
         const val MOST_A_STEP_TAKES = 2_000L
 
+        /** Over twice the 1.1 s a door takes end to end; a door stuck half-open is stepped at after this. */
+        const val MOST_A_DOOR_TAKES = 3_000L
+
         /** Longer than one swing lasts; under a crowd of them the book is worked anyway after this. */
         const val MOST_A_SWING_HOLDS = 3_000L
         const val REPORT_SHOWS = 400L
@@ -670,6 +699,8 @@ internal fun faceAhead(seen: JsonObject): String? =
         .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
         ?.get("near")?.jsonPrimitive?.content
         ?.takeIf { it.isNotEmpty() && !it.startsWith("open") && !it.startsWith("doorway") }
+
+internal fun doorMovingAhead(seen: JsonObject): Boolean = faceAhead(seen)?.startsWith("half-open door") == true
 
 internal fun squareOf(seen: JsonObject): TheMap.Square? = seen["at"]?.jsonObject?.let { at ->
     TheMap.Square(at["x"]!!.jsonPrimitive.int, at["y"]!!.jsonPrimitive.int)

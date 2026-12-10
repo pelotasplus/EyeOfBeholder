@@ -44,7 +44,8 @@ observation it stopped on.
 - `walk` — moves as a list; stops when one is refused or goes nowhere, before
   a step forward onto a square with something on its floor, when the party
   change level, a monster comes within two squares, a dialogue or menu comes
-  up, or someone is struck. Says what was seen lying about on the way.
+  up, or someone is struck. Says what was seen lying about on the way. A
+  step forward waits first for a half-open door ahead to finish moving.
 - `step_when_clear` — one step forward onto a square whose floor comes and
   goes (a timed pit), taken the moment it is seen bare after being seen open.
 - `fight` — the front rank strikes until nothing stands in front; says what

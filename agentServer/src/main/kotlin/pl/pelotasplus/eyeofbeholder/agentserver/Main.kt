@@ -386,7 +386,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
             add(
                 tool(
                     "walk",
-                    "Several moves as one call, each done and waited for as act and wait would. Stops early when a move is refused or goes " +
+                    "Several moves as one call, each done and waited for as act and wait would; a step forward waits first for a " +
+                        "half-open door ahead to finish moving. Stops early when a move is refused or goes " +
                         "nowhere, before a step forward onto a square with something on its floor, when the party change level, " +
                         "a monster comes within two squares, a dialogue or menu comes up, or someone is struck or badly hurt; says " +
                         "what was seen lying about on the way, then the observation it ended on. " +
