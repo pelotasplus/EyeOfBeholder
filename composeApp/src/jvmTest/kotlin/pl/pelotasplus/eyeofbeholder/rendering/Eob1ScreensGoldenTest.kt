@@ -216,7 +216,7 @@ class Eob1ScreensGoldenTest {
             party = champions,
             portraits = cps.loadCps("CHARGENA.CPS").getOrThrow(),
             metPortraits = cps.loadCps(game.playField.metFaces.sheet).getOrThrow(),
-            carrying = { party.items.getOrNull(it.value) },
+            carrying = { slot -> party.items.getOrNull(slot.value)?.takeIf { slot.isSomething } },
             sheet = sheetOf?.let { slot ->
                 val champion = party.champions[slot]
                 OpenSheet(
