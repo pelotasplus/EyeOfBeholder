@@ -25,6 +25,8 @@ package pl.pelotasplus.eyeofbeholder.data.model
  *   its place on the cleric's list rather than in the whole run
  * @property potionsCountFrom the value the first potion is written as
  * @property flights what each numbered flight is, for a spell and a trap alike
+ * @property heardInstead the spells this game hears differently from what
+ *   [Spell.heardAs] says; a null entry is a silent one
  */
 class SpellList(
     val clericsStart: Int,
@@ -39,7 +41,12 @@ class SpellList(
     private val clericScrollsCountFromTheList: Boolean,
     private val potionsCountFrom: Int,
     val flights: Map<Int, Flies>,
+    private val heardInstead: Map<Spell, TrackIndex?> = emptyMap(),
 ) {
+    /** What is heard when [spell] is cast in this game, or nothing for a silent one. */
+    fun heardAs(spell: Spell): TrackIndex? =
+        if (spell in heardInstead) heardInstead[spell] else spell.heardAs
+
     /** The levels of spell a book and a camp menu have a tab for. */
     val pagesShown: Int get() = slots.pages
 
@@ -244,6 +251,18 @@ class SpellList(
             clericScrollsCountFromTheList = true,
             potionsCountFrom = 1,
             flights = Flies.EOB1,
+            heardInstead = mapOf(
+                Spell.FIREBALL to TrackIndex(98),
+                Spell.FLAME_ARROW to TrackIndex(99),
+                Spell.LIGHTNING_BOLT to TrackIndex(31),
+                Spell.STONESKIN to TrackIndex(93),
+                Spell.PROTECTION_FROM_LIGHTNING to TrackIndex(116),
+                Spell.CAUSE_CRITICAL_WOUNDS to TrackIndex(108),
+                Spell.LAY_ON_HANDS to TrackIndex(104),
+                Spell.A_FLAT_LIGHTNING to TrackIndex(117),
+                Spell.A_DEATH_SPELL to TrackIndex(117),
+                Spell.A_DISINTEGRATION to TrackIndex(117),
+            ),
         )
 
         val EOB2 = SpellList(

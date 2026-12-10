@@ -6,6 +6,7 @@ import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1MonsterKinds
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.SoundBank
+import pl.pelotasplus.eyeofbeholder.data.model.SpellList
 import pl.pelotasplus.eyeofbeholder.data.model.TrackIndex
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
@@ -83,6 +84,16 @@ class Eob1SoundBanksTest {
 
         assertEquals(emptyList(), missing)
         silentInTheBank.forEach { assertNull(sounds.clip(SoundBank("ADLIB"), it).getOrThrow(), "track $it") }
+    }
+
+    @Test
+    fun `every spell of the first game is heard`() = runBlocking {
+        val spells = (1..52).mapNotNull { SpellList.EOB1.of(it) }
+        val missing = spells.filter { spell ->
+            SpellList.EOB1.heardAs(spell)?.let { sounds.clip(SoundBank("ADLIB"), it).getOrThrow() == null } ?: false
+        }
+
+        assertEquals(emptyList(), missing)
     }
 
     private suspend fun levelBanks(): Set<SoundBank> =

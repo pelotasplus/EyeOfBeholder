@@ -25,7 +25,8 @@ private const val ONLY_IN_THE_FIRST_GAME = -1
  *   it by. Each game's numbers are its [SpellList]; this is what the second
  *   game's is built from.
  * @property calledIt what a player sees it called, capitals and all
- * @property heardAs what is heard when it is cast, or nothing for the silent
+ * @property heardAs what is heard when it is cast, or nothing for the silent;
+ *   a game may hear it otherwise, so it is played through [SpellList.heardAs]
  * @property throwsSparks whether casting it scatters [SparksInTheRoom] across
  *   the view. Six of the seventy do, and the rest are either shown on the
  *   portrait of whoever cast them or not shown at all.

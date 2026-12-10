@@ -2092,7 +2092,7 @@ class ViewConeDebugViewModel(
                     it.copy(game = it.game.speedDrunk(whose, what.hastensFor(Dice.random)!!))
                 }
                 keepTheSpellsRunning()
-                Spell.HASTE.heardAs?.let { viewModelScope.launch { playTrack(it) } }
+                game.spells.heardAs(Spell.HASTE)?.let { viewModelScope.launch { playTrack(it) } }
             }
 
             // These want a champion to carry something they do not carry yet:
@@ -5245,7 +5245,7 @@ class ViewConeDebugViewModel(
 
         sayOf(whose) { SpellMessages.casts(it, spell.calledIt) }
 
-        spell.heardAs?.let { heard -> viewModelScope.launch { playTrack(heard) } }
+        game.spells.heardAs(spell)?.let { heard -> viewModelScope.launch { playTrack(heard) } }
 
         casting = viewModelScope.launch {
             if (spell.throwsSparks) showTheSparks()
@@ -5447,7 +5447,7 @@ class ViewConeDebugViewModel(
         // Read last, because reading it is what may take it out of the hand.
         readOut(waiting.caster, waiting.from)
 
-        waiting.spell.heardAs?.let { heard -> viewModelScope.launch { playTrack(heard) } }
+        game.spells.heardAs(waiting.spell)?.let { heard -> viewModelScope.launch { playTrack(heard) } }
         casting = viewModelScope.launch {
             showTheSparksOverTheParty(over = whom)
 
@@ -5509,7 +5509,7 @@ class ViewConeDebugViewModel(
         readOut(waiting.caster, waiting.from)
 
         // Heard and seen together, both over the one they were meant for.
-        waiting.spell.heardAs?.let { heard -> viewModelScope.launch { playTrack(heard) } }
+        game.spells.heardAs(waiting.spell)?.let { heard -> viewModelScope.launch { playTrack(heard) } }
         casting = viewModelScope.launch {
             showTheSparksOverTheParty(over = whom)
 
