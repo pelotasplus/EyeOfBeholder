@@ -95,6 +95,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.model.laidOut
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
+import pl.pelotasplus.eyeofbeholder.data.model.TheFirstEnding
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.XanatharsDeath
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
@@ -354,6 +355,9 @@ class ViewConeDebugViewModel(
     /** How many times the game has been begun again, which a script set off before that belongs to none of. */
     private var gamesBegun = 0
 
+    /** From the moment the game is won until a new one is begun. */
+    private var theGameIsOver = false
+
     /** Steps taken since the floor last restocked — see [countedTheStep]. */
     private var stepsWalked = 0
 
@@ -507,6 +511,9 @@ class ViewConeDebugViewModel(
         // standing anywhere yet — swinging at the room they will be put back
         // into is how a fight starts in the forest before the ending is over.
         if (theScreenIsGivenOver && event !is Event.Initialize) return "a scene has the screen"
+
+        // Once the game is won its ending is read, and nothing else is done.
+        if (theGameIsOver && event !is Event.DialogAnswered && event !is Event.Initialize) return "the game has been won"
 
         // A script running is not a reason to stand still: a door swinging
         // somewhere can be watched, or turned away from, while it swings. Only
@@ -2020,34 +2027,91 @@ class ViewConeDebugViewModel(
     /** The font the ending is written in, which is the larger of the two. */
     private val THE_ENDINGS_FONT = "FONT8.FNT"
 
-    /** Plays the ending the game has just been won, and begins a new one. */
+    /**
+     * Plays the ending the game has just been won, and begins a new one.
+     *
+     * The game is over from the moment it is won, before a word of the ending
+     * is up: the killing blow can have set off more on the floor in the same
+     * turn, and none of it is played.
+     */
     private suspend fun theGameIsWon() {
         _state.update { it.copy(game = it.game.copy(theEndingIsOwed = false)) }
-        fighting?.cancel()
+        theGameIsOver = true
+        stopTheGame()
         when (game) {
             GameTitle.EOB2 -> playTheEnding()
             GameTitle.EOB1 -> {
-                Diagnostics.notWrittenYet("the first game's ending; a new game is begun instead")
+                playTheFirstEnding()
+                Diagnostics.notWrittenYet("the first game's Beholder Bonus page and its fade")
                 startAgain()
             }
         }
     }
 
-    /** The party as a new game has them, standing where a new game starts. */
-    private suspend fun startAgain() {
-        offeredAfterLosing = false
-        heldForTheSwing = null
+    /**
+     * Text 51 held up over the view where the game was won, its tune started
+     * first. Every page is read off with MORE, the last one too: nothing here
+     * is answered, and an OK would say there was a question.
+     */
+    private suspend fun playTheFirstEnding() {
+        val text = dialogueTextRepository.text(TheFirstEnding.TEXT)
+            .onFailure { Logger.e(it) { "No ending to read" } }
+            .getOrNull() ?: return
+        val font = font ?: run {
+            Logger.e(TAG) { "No font to read the ending in" }
+            return
+        }
+
+        standingInTheBox = emptyList()
+        linesReadInTheBox = 0
+        playTrack(TheFirstEnding.HEARD)
+
+        val pages = TheFirstEnding.pages(text, font)
+        awaiting.ask {
+            _state.update {
+                it.copy(
+                    dialog = DialogPrompt(
+                        scene = sceneFor(
+                            scene = emptyList(),
+                            text = pages.first(),
+                            buttonLabels = listOf(MORE),
+                            waitsToBeRead = true,
+                            readOff = DialogueScene.ReadOff.APageOverTheView,
+                        ),
+                        unread = pages.drop(1),
+                        buttons = listOf(MORE),
+                        waitsToBeRead = true,
+                        readOff = DialogueScene.ReadOff.APageOverTheView,
+                    ),
+                )
+            }
+            drawWords()
+            true
+        }
+    }
+
+    /**
+     * Everything the game had going stopped: its clocks, its sounds, and the
+     * scripts set off in it, which would otherwise go on to run in the next
+     * one, on the floor they were set off on.
+     */
+    private fun stopTheGame() {
         listOf(fighting, casting, sleeping, fading, defending, recoveringHands, fadingDamage, burning)
             .forEach { it?.cancel() }
-
-        // A script set off in the old game, or still running in it, would
-        // otherwise go on to run in this one, on the floor it was set off on.
         gamesBegun++
         scriptHasTheParty = false
         scriptIsSpeaking = false
         speaker = null
         audioSink.stopAll()
         sounding = null
+    }
+
+    /** The party as a new game has them, standing where a new game starts. */
+    private suspend fun startAgain() {
+        offeredAfterLosing = false
+        heldForTheSwing = null
+        stopTheGame()
+        theGameIsOver = false
         stepsWalked = 0
         stepStillRunning = 0
 
@@ -3292,7 +3356,7 @@ class ViewConeDebugViewModel(
      * anything down, only standing somewhere else when the blow falls.
      */
     private fun keepTheFightGoing() {
-        if (fighting?.isActive == true) return
+        if (fighting?.isActive == true || theGameIsOver) return
 
         // Nothing to keep going. This is asked after every draw, so starting a
         // clock that would find nothing to do and stop again is a clock per
@@ -5784,7 +5848,7 @@ class ViewConeDebugViewModel(
 
             // A script can win the game, and the party are not let go on the
             // floor it was won on: they are held until the new game lets them go.
-            if (_state.value.game.theEndingIsOwed) return@next
+            if (run.state.theEndingIsOwed) return@next
 
             scriptHasTheParty = false
             scriptIsSpeaking = false

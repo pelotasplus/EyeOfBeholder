@@ -5,15 +5,20 @@ import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.agent.AgentAction
 import pl.pelotasplus.eyeofbeholder.agent.QaSetup
+import pl.pelotasplus.eyeofbeholder.agent.SeenDialogue
+import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.PcmClip
 import pl.pelotasplus.eyeofbeholder.data.model.SoundBank
+import pl.pelotasplus.eyeofbeholder.data.model.TheFirstEnding
 import pl.pelotasplus.eyeofbeholder.data.model.TrackIndex
 import pl.pelotasplus.eyeofbeholder.data.model.Volume
 import pl.pelotasplus.eyeofbeholder.data.model.XanatharsDeath
 import pl.pelotasplus.eyeofbeholder.data.repository.AudioSink
+import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.NotPlaying
 import pl.pelotasplus.eyeofbeholder.data.repository.PlayingSound
 import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
@@ -21,6 +26,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.SoundRepositoryImpl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,12 +71,22 @@ class Eob1XanatharDiesOnTheFieldTest {
             assertEquals(HELD_BY_THE_SCRIPT, dying.busy, "the party were let go before he had finished dying")
             assertEquals(unhurt, dying.party.map { it.hitPoints }, "he fought on while he died")
 
-            // His death wins the game, which is then begun again: the party
-            // are let go where the game starts, never back beside him. Between
-            // the two no floor is open at all, and nothing is told.
+            // His death wins the game: the ending is read, still held, and
+            // the game is then begun again. The party are let go where it
+            // starts, never back beside him. Between the two no floor is open
+            // at all, and nothing is told.
             var waited = 0L
+            while (field.viewModel.observation()?.dialogue == null && waited < rest + A_MARGIN) {
+                field.agentTime.advance(POLL)
+                waited += POLL
+            }
+            val reading = requireNotNull(field.viewModel.observation())
+            assertEquals(XANATHAR_DIES_ON to THE_TRAP, reading.level to reading.at, "the ending was not read where he died")
+            assertTheEndingRead(readTheEnding(field))
+
+            waited = 0L
             fun stillHeld() = field.viewModel.observation().let { it == null || it.busy == HELD_BY_THE_SCRIPT }
-            while (stillHeld() && waited < rest + A_MARGIN) {
+            while (stillHeld() && waited < A_MARGIN) {
                 field.agentTime.advance(POLL)
                 waited += POLL
             }
@@ -78,9 +94,12 @@ class Eob1XanatharDiesOnTheFieldTest {
             assertNotEquals(HELD_BY_THE_SCRIPT, letGo.busy, "the party were still held after he had died")
             assertEquals(Triple(1, GameTitle.EOB1.startingAt, GameTitle.EOB1.startingFacing), Triple(letGo.level, letGo.at, letGo.facing), "the party were let go on his floor")
 
-            val falling = requireNotNull(SoundRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).clip(SoundBank("ADLIB"), A_PANE_DROPPING).getOrThrow())
+            val falling = requireNotNull(sounds.clip(SoundBank("ADLIB"), A_PANE_DROPPING).getOrThrow())
             val heardFalling = synchronized(heard.clips) { heard.clips.count { it.samples.contentEquals(falling.samples) } }
             assertEquals(XanatharsDeath.STEPS.count { it is XanatharsDeath.Step.PaneDrops }, heardFalling)
+
+            val ending = requireNotNull(sounds.clip(SoundBank("ADLIB"), TheFirstEnding.HEARD).getOrThrow())
+            assertEquals(1, synchronized(heard.clips) { heard.clips.count { it.samples.contentEquals(ending.samples) } }, "the ending was not heard once")
         } finally {
             field.leave()
         }
@@ -104,12 +123,18 @@ class Eob1XanatharDiesOnTheFieldTest {
 
             field.agentTime.takeOver()
             var tries = 0
-            while (field.viewModel.observation()?.level == XANATHAR_DIES_ON && tries < MANY_TRIES) {
+            while (field.viewModel.observation()?.dialogue == null && tries < MANY_TRIES) {
                 field.viewModel.setUp(QaSetup.GiveItem(A_DAGGER))
                     ?: field.viewModel.act(AgentAction.Throw(AgentAction.Side.LEFT))
                 field.agentTime.advance(A_TURN)
                 tries++
             }
+
+            // Won by a throw the party are not held, but the game is over:
+            // nothing but reading the ending is done any more.
+            assertNotNull(field.viewModel.act(AgentAction.FrontRankStrikes), "the front rank swung behind the ending")
+            assertNotNull(field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD)), "the party stepped behind the ending")
+            assertTheEndingRead(readTheEnding(field))
 
             field.until("a new game") { field.viewModel.observation()?.level == 1 }
             field.agentTime.advance(A_TURN)
@@ -123,9 +148,43 @@ class Eob1XanatharDiesOnTheFieldTest {
         }
     }
 
+    private val resources = ResourceRepositoryImpl(GameTitle.EOB1)
+    private val sounds = SoundRepositoryImpl(resources)
+
+    /** Every page of the ending put up, each answered as it comes, until the new game is open. */
+    private suspend fun readTheEnding(field: ThePlayField): List<SeenDialogue> {
+        val read = mutableListOf<SeenDialogue>()
+        var waited = 0L
+        while (field.viewModel.observation()?.level != 1 && waited < A_WHILE) {
+            val up = field.viewModel.observation()?.dialogue
+            if (up != null && up != read.lastOrNull()) {
+                read += up
+                assertNull(field.viewModel.act(AgentAction.Answer(0)))
+            }
+            field.agentTime.advance(POLL)
+            waited += POLL
+        }
+        return read
+    }
+
+    /** Text 51 a boxful at a time, every word of it, each page read off with MORE. */
+    private suspend fun assertTheEndingRead(read: List<SeenDialogue>) {
+        val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
+        val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
+        val pages = TheFirstEnding.pages(text, font)
+        assertEquals(pages.size, read.size, "pages read")
+        assertEquals(List(pages.size) { listOf(DialogueScene.MORE) }, read.map { it.buttons.map(String::lowercase) })
+        assertEquals(List(pages.size) { it < pages.lastIndex }, read.map { it.moreToRead }, "whether more was said to follow")
+        assertEquals(words(text.pages.joinToString(" ")), words(read.joinToString(" ") { it.says.joinToString(" ") }))
+    }
+
+    private fun words(of: String) = of.split(Regex("\\s+")).filter { it.isNotEmpty() }
+
     private companion object {
+        const val A_WHILE = 20_000L
         const val XANATHAR = "xanath"
         const val XANATHAR_DIES_ON = 12
+        val THE_TRAP = Location(28, 16)
         const val A_DAGGER = "dagger"
         const val A_TURN = 500L
         const val MANY_TRIES = 40

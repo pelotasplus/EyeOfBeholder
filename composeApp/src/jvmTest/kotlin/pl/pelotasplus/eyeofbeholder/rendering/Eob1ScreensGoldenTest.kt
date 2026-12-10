@@ -36,6 +36,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Spell
 import pl.pelotasplus.eyeofbeholder.data.model.SpellBook
 import pl.pelotasplus.eyeofbeholder.data.model.SpellPages
 import pl.pelotasplus.eyeofbeholder.data.model.SpellSlot
+import pl.pelotasplus.eyeofbeholder.data.model.TheFirstEnding
 import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DcrRepositoryImpl
@@ -187,6 +188,22 @@ class Eob1ScreensGoldenTest {
         assertEquals(XanatharsDeath.STEPS.size - 3, frozen)
     }
 
+    /** The ending read where the game was won, each page held up over the view and read off with MORE. */
+    @Test
+    fun `the first game's ending`() {
+        val pages = runBlocking {
+            val resources = ResourceRepositoryImpl(GameTitle.EOB1)
+            TheFirstEnding.pages(
+                DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow(),
+                FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow(),
+            )
+        }
+        assertEquals(2, pages.size)
+        pages.indices.forEach { page ->
+            Goldens.check("eob1-ending-${page + 1}", screen(endingPage = page))
+        }
+    }
+
     /** Bones know whose they are by that person's number plus one; entry 33 is a pile to copy. */
     private fun GameState.carryingAnyasBones(): GameState {
         val made = itemCopiedToCarry(ItemIndex(33))!!
@@ -220,6 +237,8 @@ class Eob1ScreensGoldenTest {
         answered: List<Int> = emptyList(),
         /** A step of [XanatharsDeath], played where it is: facing south over the spikes with him on them. */
         dyingAt: Int? = null,
+        /** A page of [TheFirstEnding], read on the spot where he died. */
+        endingPage: Int? = null,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -240,7 +259,8 @@ class Eob1ScreensGoldenTest {
             itemShapes = game.itemShapes,
             monsterRules = MonsterRules.EOB1,
         )
-        val level = meetingOn?.first ?: XANATHAR_DIES_ON.takeIf { dyingAt != null }
+        val wonHere = dyingAt != null || endingPage != null
+        val level = meetingOn?.first ?: XANATHAR_DIES_ON.takeIf { wonHere }
         val inf = repository.loadLevel(level?.let { "LEVEL$it.INF" } ?: game.startingLevel).getOrThrow()
         val sublevel = inf.subLevels.single()
         val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
@@ -291,8 +311,22 @@ class Eob1ScreensGoldenTest {
                 alsoStanding = figures.drop(1),
             )
         }
-        val at = met?.first?.party?.position ?: THE_TRAP.takeIf { dyingAt != null } ?: game.startingAt
-        val facing = met?.first?.party?.facing ?: Direction.SOUTH.takeIf { dyingAt != null } ?: game.startingFacing
+        val at = met?.first?.party?.position ?: THE_TRAP.takeIf { wonHere } ?: game.startingAt
+        val facing = met?.first?.party?.facing ?: Direction.SOUTH.takeIf { wonHere } ?: game.startingFacing
+
+        val ending = endingPage?.let { page ->
+            val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
+            DialogueScene.layout(
+                frame = null,
+                portrait = null,
+                text = TheFirstEnding.pages(text, font)[page],
+                buttonLabels = listOf(DialogueScene.MORE),
+                font = font,
+                waitsToBeRead = true,
+                readOff = DialogueScene.ReadOff.APageOverTheView,
+                waitButton = game.playField.waitButton,
+            )
+        }
 
         // He is made by the script once the party have met him; the trap is
         // sprung with him on the spikes, the square in front of it.
@@ -341,7 +375,7 @@ class Eob1ScreensGoldenTest {
                 )
             },
             book = book,
-            dialogue = met?.second,
+            dialogue = met?.second ?: ending,
             xanatharsDeath = dyingAt?.let { step ->
                 val (dying, crumbling, glass) = XanatharsDeath.Sheet.entries.map { cps.loadCps(it.file).getOrThrow() }
                 XanatharsDeath.Drawing(XanatharsDeath.showingAt(step), dying, crumbling, glass)
