@@ -940,12 +940,10 @@ class LevelScriptRunner(
                         // out before it puts the party down on another floor.
                         Encounter.PortalSequence -> stage.opensThePortal()
 
-                        // The last set piece: the way the party are told they
-                        // have died. Skipping it is quiet in a way that
-                        // matters — the script has usually just set the flag
-                        // that says it has happened, so nothing brings it round
-                        // again and the scene is gone for that game.
-                        else -> notYet(token, "this set piece", "it counts as seen anyway")
+                        // The last set piece: Xanathar dying, which wins the
+                        // game. Skipped, the script goes on and the game is
+                        // not won.
+                        else -> notYet(token, "this set piece", "the game goes on unwon")
                     }
                 }
 

@@ -6,13 +6,13 @@ import pl.pelotasplus.eyeofbeholder.data.model.NpcId
 /**
  * Triggers a special encounter or cutscene sequence. Opcode 0xE6.
  *
- * These are the game's major narrative events: NPC conversations, the death
- * sequence, portal animations, and password-protected doors.
+ * These are the game's major narrative events: NPC conversations, Xanathar's
+ * death, portal animations, and password-protected doors.
  */
 sealed class Encounter : ScriptToken {
 
-    /** Death sequence. cmd = -3 (or 9 in EOB1) */
-    data object DeathSequence : Encounter()
+    /** Xanathar dying, which wins the game. cmd = -3 (or 9 in EOB1) */
+    data object XanatharsDeath : Encounter()
 
     /** Portal sequence. cmd = -2 (or 8 in EOB1) */
     data object PortalSequence : Encounter()
@@ -36,7 +36,7 @@ sealed class Encounter : ScriptToken {
             }
 
             return when (normalizedCmd) {
-                -3 -> DeathSequence
+                -3 -> XanatharsDeath
                 -2 -> PortalSequence
                 -1 -> PasswordCheck
                 else -> NpcSequence(NpcId(normalizedCmd))

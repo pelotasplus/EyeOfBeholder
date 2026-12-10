@@ -9,8 +9,8 @@ package pl.pelotasplus.eyeofbeholder.data.model
  * the words on the buttons belong to no level and are English here, the way
  * [DialogueScene.MORE] and [DialogueScene.OK] are.
  *
- * The dungeon's other two set pieces — the portal, and being told the party
- * have died — go through the same opcode and are not these.
+ * The dungeon's other two set pieces — the portal, and Xanathar's death —
+ * go through the same opcode and are not these.
  */
 data class NpcMeeting(
     val npc: NpcId,

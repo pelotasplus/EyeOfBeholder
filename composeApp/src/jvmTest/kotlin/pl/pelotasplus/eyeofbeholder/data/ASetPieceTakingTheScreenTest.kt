@@ -91,7 +91,7 @@ class ASetPieceTakingTheScreenTest {
      */
     @Test
     fun `a set piece nothing plays takes the screen all the same`() {
-        val stage = ran(Encounter.DeathSequence)
+        val stage = ran(Encounter.XanatharsDeath)
 
         assertEquals(listOf<RecordingStage.Beat>(RecordingStage.Beat.TookTheScreen), stage.beats)
         assertTrue(stage.tookTheParty)

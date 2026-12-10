@@ -235,7 +235,7 @@ private fun Dialog.dialogInWords() = when (this) {
 }
 
 private fun Encounter.encounterInWords() = when (this) {
-    Encounter.DeathSequence -> "play the party's death"
+    Encounter.XanatharsDeath -> "play Xanathar's death"
     Encounter.PortalSequence -> "play the portal"
     Encounter.PasswordCheck -> "ask the password"
     is Encounter.NpcSequence -> "meet npc ${npc.value}"
