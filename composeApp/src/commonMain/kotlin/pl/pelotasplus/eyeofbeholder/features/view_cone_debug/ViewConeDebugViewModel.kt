@@ -1534,26 +1534,23 @@ class ViewConeDebugViewModel(
      * and is not stopped by anything, which is how a teleporter puts a party
      * inside a sealed room.
      */
-    private fun onWalked(x: Int? = null, y: Int? = null) {
+    private fun onWalked(way: Direction) {
+        val (dx, dy) = way.transformCoordinates(0, -1)
+        val to = party.position.movedBy(dx, dy)
         if (debugging.wallsArePassable.value) {
-            onPlayerPositionChanged(x, y)
+            onPlayerPositionChanged(to)
             return
         }
-
-        val to = Location(
-            x = (x ?: party.position.x).coerceAtLeast(0),
-            y = (y ?: party.position.y).coerceAtLeast(0),
-        )
 
         // A monster stops them as surely as a wall, and is refused the same
         // way: the party neither walk through one nor swap places with it.
         val standing = _state.value.game.anythingStandingOn(to, _state.value.subLevel)
-        if (wallBetweenPartyAnd(to) || standing) {
+        if (wallBetweenPartyAnd(to, way) || standing) {
             bumpedIntoAWall()
             return
         }
 
-        onPlayerPositionChanged(x, y)
+        onPlayerPositionChanged(to)
     }
 
     /**
@@ -1563,20 +1560,13 @@ class ViewConeDebugViewModel(
      * not the one on the square they are leaving: a doorway carries its door
      * on the side it is entered from.
      */
-    private fun wallBetweenPartyAnd(to: Location): Boolean {
+    private fun wallBetweenPartyAnd(to: Location, way: Direction): Boolean {
         val inf = _state.value.inf ?: return false
         val sublevel = inf.subLevels.getOrNull(_state.value.subLevel) ?: return false
-        val from = party.position
 
-        val facingUs = when {
-            to.y < from.y -> WallSide.SOUTH
-            to.y > from.y -> WallSide.NORTH
-            to.x > from.x -> WallSide.WEST
-            to.x < from.x -> WallSide.EAST
-            else -> return false
-        }
-
-        val wall = _state.value.game.wall(levelNumber(inf.name), to, facingUs)
+        // Taken from the way walked, not the two squares: across an edge of
+        // the maze their coordinates run the other way.
+        val wall = _state.value.game.wall(levelNumber(inf.name), to, way.wallSideFacingBack)
         return !sublevel.canBeWalkedOnto(wall)
     }
 
@@ -1599,15 +1589,8 @@ class ViewConeDebugViewModel(
         sounding = null
     }
 
-    private fun onPlayerPositionChanged(x: Int? = null, y: Int? = null) {
-        check(x != null || y != null) {
-            "Either x or y must be non-null"
-        }
+    private fun onPlayerPositionChanged(steppedTo: Location) {
         val steppedOff = party.position
-        val steppedTo = Location(
-            x = (x ?: party.position.x).coerceAtLeast(0),
-            y = (y ?: party.position.y).coerceAtLeast(0),
-        )
         _state.update { it.copy(game = it.game.partyMovedTo(steppedTo)) }
 
         // The square being left is told after the party have gone, not before:
@@ -6676,30 +6659,15 @@ class ViewConeDebugViewModel(
         } else {
             Direction.entries[(direction.ordinal + 1) % Direction.entries.size]
         }
-        when (sideways) {
-            Direction.NORTH -> onWalked(y = party.position.y - 1)
-            Direction.EAST -> onWalked(x = party.position.x + 1)
-            Direction.SOUTH -> onWalked(y = party.position.y + 1)
-            Direction.WEST -> onWalked(x = party.position.x - 1)
-        }
+        onWalked(sideways)
     }
 
     private fun onMoveForward() {
-        when (party.facing) {
-            Direction.NORTH -> onWalked(y = party.position.y - 1)
-            Direction.EAST -> onWalked(x = party.position.x + 1)
-            Direction.SOUTH -> onWalked(y = party.position.y + 1)
-            Direction.WEST -> onWalked(x = party.position.x - 1)
-        }
+        onWalked(party.facing)
     }
 
     private fun onMoveBackwards() {
-        when (party.facing) {
-            Direction.NORTH -> onWalked(y = party.position.y + 1)
-            Direction.EAST -> onWalked(x = party.position.x - 1)
-            Direction.SOUTH -> onWalked(y = party.position.y - 1)
-            Direction.WEST -> onWalked(x = party.position.x + 1)
-        }
+        onWalked(party.facing.turnedBy(2))
     }
 
     private fun onRotateRight() {

@@ -31,6 +31,14 @@ data class Location(
     val asBlock: Int get() = (y shl 5) or (x and 31)
 
     /**
+     * The square [dx] across and [dy] down, counting round the ends: a maze
+     * is one run of squares walked by index, so a step off the bottom row
+     * comes in on the top row and a step off a side lands at the far end of
+     * the next row. Some floors have passages through their edge.
+     */
+    fun movedBy(dx: Int, dy: Int): Location = ofBlock(((y + dy) * SIDE + x + dx).mod(SIDE * SIDE))
+
+    /**
      * How many squares away [other] is, counting a diagonal as one.
      *
      * It is how far something has to walk rather than how far away it looks,
@@ -60,6 +68,8 @@ data class Location(
     }
 
     companion object {
+        private const val SIDE = 32
+
         fun read(reader: ByteReader): Location {
             val pos = reader.readU16LE()
             return ofBlock(pos)

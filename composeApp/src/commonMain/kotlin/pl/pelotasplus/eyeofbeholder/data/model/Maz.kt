@@ -56,9 +56,8 @@ data class Maz(
      * party near an edge ask about squares beyond it, and there is no beyond:
      * a maze is one run of squares that the game walks by index, so a step off
      * the top comes out at the bottom of the same column and a step off a side
-     * lands at the far end of the next row. The border rows are solid rock in
-     * every level, so what the party actually see there is a wall rather than
-     * the far side of the world.
+     * lands at the far end of the next row. Most floors keep their border
+     * rows solid rock; one with a passage through its edge shows the far side.
      */
     fun square(at: Location): Square {
         val square = ((at.y * width + at.x) % squares.size + squares.size) % squares.size
