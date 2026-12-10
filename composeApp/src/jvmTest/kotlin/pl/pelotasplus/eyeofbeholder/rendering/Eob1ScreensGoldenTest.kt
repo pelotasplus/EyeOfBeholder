@@ -122,6 +122,11 @@ class Eob1ScreensGoldenTest {
     fun `the drow patrol met`() =
         Goldens.check("eob1-met-drow-patrol", screen(meetingOn = 7 to Location(1, 19)))
 
+    /** Floating before the party as they step through into his chamber, which nothing turns them to face. */
+    @Test
+    fun `Xanathar met`() =
+        Goldens.check("eob1-met-xanathar", screen(meetingOn = 12 to Location(27, 7), arriving = Direction.EAST))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
@@ -130,6 +135,7 @@ class Eob1ScreensGoldenTest {
         book: SpellBook? = null,
         withTaghor: Boolean = false,
         meetingOn: Pair<Int, Location>? = null,
+        arriving: Direction = Direction.NORTH,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -174,7 +180,7 @@ class Eob1ScreensGoldenTest {
             LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, itemTypes = types, game = game).onEvent(
                 triggers = inf.triggers,
                 event = ScriptEvent.PARTY_ENTERED,
-                state = GameState(party = PartyState(square, Direction.NORTH), champions = party.champions, items = party.items),
+                state = GameState(party = PartyState(square, arriving), champions = party.champions, items = party.items),
                 stage = stage,
                 at = square,
             )

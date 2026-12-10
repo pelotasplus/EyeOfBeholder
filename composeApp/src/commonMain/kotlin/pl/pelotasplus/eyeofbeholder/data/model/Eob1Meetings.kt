@@ -14,14 +14,16 @@ internal object Eob1Meetings {
         suspend fun join(world: GameState, who: Eob1Npc): GameState
     }
 
+    class Floor(val level: Int, val dice: Dice, val types: ItemTypes?)
+
     /** The world after meeting [npc], or null for a meeting not written yet. */
-    suspend fun held(npc: NpcId, state: GameState, stage: ScriptStage, joining: Joining): GameState? {
+    suspend fun held(npc: NpcId, state: GameState, stage: ScriptStage, floor: Floor, joining: Joining): GameState? {
         val meeting = MEETINGS[npc] ?: return null
         stage.show(state)
-        return Held(stage, joining).meeting(state)
+        return Held(stage, floor, joining).meeting(state)
     }
 
-    private class Held(val stage: ScriptStage, val joining: Joining) {
+    private class Held(val stage: ScriptStage, val floor: Floor, val joining: Joining) {
 
         /** A speech that is only read, on MORE. */
         suspend fun reads(text: DialogueTextId, vararg figures: MetFigure) {
@@ -117,6 +119,16 @@ internal object Eob1Meetings {
             }
             world.globalFlagSet(SHINDIA_MET)
         },
+        NpcId(5) to { state ->
+            val xanathar = standing(XANATHAR, feet = FLOATING)
+            val world = if (asks(DialogueTextId(16), SURRENDER_OR_ATTACK, xanathar) == 0) {
+                reads(DialogueTextId(17), xanathar)
+                state.handsEmptied(floor.level, floor.dice, floor.types)
+            } else {
+                state
+            }
+            world.globalFlagSet(XANATHAR_MET)
+        },
         NpcId(6) to { state ->
             reads(DialogueTextId(21), standing(DARK_ROBED_MAGE))
             state.globalFlagSet(FlagBit(24))
@@ -147,6 +159,7 @@ internal object Eob1Meetings {
     private val SHINDIA_TO_BE_FOUGHT = FlagBit(21)
     private val PATROL_DEALT_WITH = FlagBit(22)
     private val SHINDIA_MET = FlagBit(23)
+    private val XANATHAR_MET = FlagBit(25)
     private val KEIRGAR_SEEN_TO = FlagBit(26)
     private val PATROL_FOUGHT = FlagBit(27)
 
@@ -155,6 +168,7 @@ internal object Eob1Meetings {
     private val FREE_KILL_OR_LEAVE = listOf("Free Him", "Kill Him", "Leave")
     private val KILL_HEAR_OR_LET_GO = listOf("Kill her", "Hear her out", "Let her go")
     private val ATTACK_OR_BRIBE = listOf("Attack", "Bribe")
+    private val SURRENDER_OR_ATTACK = listOf("Surrender", "Attack")
 
     private val KENKU_EGG = ItemTypeId(49)
 
@@ -164,12 +178,14 @@ internal object Eob1Meetings {
     private const val SHEET = "OUTTAKE.CPS"
     private const val MIDDLE = 88
     private const val FLOOR = 104
+    private const val FLOATING = 88
 
     private const val WOUNDED_DWARF = 2
     private const val BOUND_PRINCE = 4
     private const val SHINDIA = 6
     private const val PATROL_LEADER = 7
     private const val DARK_ROBED_MAGE = 17
+    private const val XANATHAR = 18
 
     /**
      * Every figure on the sheet, in the order the meetings number them. This

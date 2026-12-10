@@ -509,6 +509,40 @@ data class GameState(
     }
 
     /**
+     * Every champion's two hands emptied onto the floor where the party stand,
+     * each thing rolled into one of the corners ahead. Being down is no
+     * defence, nor is a curse.
+     *
+     * Given [types] the armour class is worked out again, a shield being held
+     * rather than worn.
+     */
+    fun handsEmptied(level: Int, dice: Dice, types: ItemTypes?): GameState {
+        val held = champions.flatMap { it.carrying.take(Champion.HANDS) }.filter { it.isSomething }
+        if (held.isEmpty()) return this
+
+        val dropped = held.fold(this) { world, what ->
+            world.itemLandedAt(what, level, party.position, letGoOf(party.facing, dice))
+        }
+        val emptied = dropped.copy(
+            champions = champions.map { champion ->
+                champion.copy(
+                    carrying = champion.carrying.mapIndexed { slot, what ->
+                        if (slot < Champion.HANDS) ItemIndex(ItemIndex.NOTHING) else what
+                    },
+                )
+            },
+        )
+
+        if (types == null) return emptied
+
+        return emptied.copy(
+            champions = emptied.champions.map {
+                if (!it.inTheParty) it else it.copy(armorClass = types.armourClassOf(it, emptied.items))
+            },
+        )
+    }
+
+    /**
      * Which corner a thing let go of lands in: one of the two ahead of the
      * party, rolled between. A thing dropped starts where a thing thrown
      * does, which is why both read the corners the same way.

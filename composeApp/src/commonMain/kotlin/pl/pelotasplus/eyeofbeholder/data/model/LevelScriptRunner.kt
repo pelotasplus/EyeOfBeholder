@@ -917,7 +917,9 @@ class LevelScriptRunner(
                         // first-game meeting must never look up a second-game one.
                         is Encounter.NpcSequence -> {
                             val after = if (game == GameTitle.EOB1) {
-                                Eob1Meetings.held(token.npc, state, stage) { world, who -> takenAlong(world, who, stage) }
+                                Eob1Meetings.held(token.npc, state, stage, Eob1Meetings.Floor(level, dice, itemTypes)) { world, who ->
+                                    takenAlong(world, who, stage)
+                                }
                             } else {
                                 NpcMeeting.called(token.npc)?.let { met(it, state, stage) }
                             }

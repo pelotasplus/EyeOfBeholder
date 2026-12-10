@@ -14,6 +14,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.HitPoints
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterMode
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterSlot
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
+import pl.pelotasplus.eyeofbeholder.data.model.Item
+import pl.pelotasplus.eyeofbeholder.data.model.armourClassOf
 import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
 import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
 import pl.pelotasplus.eyeofbeholder.data.model.ItemTypeId
@@ -57,6 +59,7 @@ class Eob1MeetingsTest {
 
     private val game = GameTitle.EOB1
     private val resources = ResourceRepositoryImpl(game)
+    private val types by lazy { runBlocking { ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow() } }
 
     private fun level(number: Int): Inf = runBlocking {
         InfRepositoryImpl(
@@ -82,7 +85,7 @@ class Eob1MeetingsTest {
             inf.script,
             level = number,
             kinds = inf.subLevels.first().monsters,
-            itemTypes = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow(),
+            itemTypes = types,
             game = game,
         ).onEvent(
             triggers = inf.triggers,
@@ -170,7 +173,6 @@ class Eob1MeetingsTest {
 
     private val starting by lazy {
         runBlocking {
-            val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
             eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
         }
     }
@@ -616,10 +618,125 @@ class Eob1MeetingsTest {
         assertEquals(DialogueTextId(18), again.questions.first().textId)
     }
 
+    // --- Xanathar, at the bottom of it all ----------------------------------------
+
+    private val xanatharsSquare = Location(27, 7)
+    private val xanathar = MetFigure(OUTTAKE, SheetBox(240, 72, 80, 72), middle = 88, feet = 88)
+
+    /** Arriving facing east, whose two corners ahead are 1 and 3. */
+    private val beforeXanathar by lazy { party.copy(party = PartyState(xanatharsSquare, Direction.EAST)) }
+    private val aheadFacingEast = setOf(SquarePlace.of(1), SquarePlace.of(3))
+
+    private fun metXanathar(vararg answers: Int, from: GameState = beforeXanathar): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(12, xanatharsSquare, stage, from) to stage
+    }
+
+    private val GameState.inHands
+        get() = champions.flatMap { it.carrying.take(2) }.filter { it.isSomething }
+
+    /** A copy of the first item of ITEM.DAT that [which] picks, put in [champion]'s [hand]. */
+    private fun GameState.holding(champion: Int, hand: Int, which: (Item) -> Boolean): Pair<GameState, ItemIndex> {
+        val made = itemCopiedToCarry(ItemIndex(items.indexOfFirst { it.exists && it.location != Item.CARRIED && which(it) }))!!
+        val who = made.world.champions[champion]
+        val holding = who.copy(carrying = who.carrying.toMutableList().also { it[hand] = made.slot })
+        return made.world.copy(champions = made.world.champions.toMutableList().also { it[champion] = holding }) to made.slot
+    }
+
+    @Test
+    fun `Xanathar floats before the party, who are not turned`() {
+        val (_, stage) = metXanathar(2)
+
+        val question = stage.questions.first()
+        assertEquals(DialogueTextId(16), question.textId)
+        assertEquals(listOf("Surrender", "Attack"), question.words)
+        assertEquals(listOf(xanathar), question.figures)
+        val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+        assertEquals(Direction.EAST, stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world.party.facing)
+    }
+
+    @Test
+    fun `surrendering, every hand lets go, the dead's and the cursed too, into the corners ahead`() {
+        val six = partyOfSix.copy(party = beforeXanathar.party)
+        val dead = six.champions[3].let { it.copy(hitPoints = HitPoints(Champion.BEYOND_RAISING, it.hitPoints.max)) }
+        val (holding, cursed) = six.copy(champions = six.champions.toMutableList().also { it[3] = dead })
+            .holding(champion = 5, hand = 1) { true }
+        val withCurse = holding.copy(
+            items = holding.items.toMutableList().also { it[cursed.value] = it[cursed.value].copy(flags = it[cursed.value].flags or CURSED) },
+        )
+        assertTrue(withCurse.item(cursed)!!.stuckToItsSlot)
+        val (from, pointer) = withCurse.carryingAnEgg(null).let { it to it.inHand }
+        val held = from.inHands
+        val packed = from.champions.map { it.carrying.drop(2) }
+        assertTrue(cursed in held && held.size > 4, "the party hold too little for this to prove anything")
+
+        val (after, stage) = metXanathar(1, 1, from = from)
+
+        assertEquals(listOf(16, 17), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[1].words)
+        assertTrue(stage.questions[1].waitsToBeRead)
+        assertTrue(stage.questions.all { it.figures == listOf(xanathar) })
+        assertEquals(emptyList(), after.inHands)
+        assertEquals(packed, after.champions.map { it.carrying.drop(2) })
+        held.forEach { slot ->
+            val item = after.item(slot)!!
+            assertEquals(xanatharsSquare, item.location, "$item")
+            assertEquals(12, item.level, "$item")
+            assertTrue(item.place in aheadFacingEast, "$item")
+        }
+        assertEquals(pointer, after.inHand)
+        assertTrue(after.isGlobalFlagSet(FlagBit(25)))
+    }
+
+    @Test
+    fun `a shield let go of no longer guards its bearer`() {
+        val bearer = beforeXanathar.champions[0]
+        val (holding, shield) = beforeXanathar.holding(champion = 0, hand = 1) { it.type == SHIELD && it.value == 0 }
+        val armed = holding.copy(
+            champions = holding.champions.toMutableList().also {
+                it[0] = it[0].copy(armorClass = types.armourClassOf(it[0], holding.items))
+            },
+        )
+        assertEquals(bearer.armorClass.value - 1, armed.champions[0].armorClass.value)
+
+        val (after, _) = metXanathar(1, 1, from = armed)
+
+        assertEquals(xanatharsSquare, after.item(shield)!!.location)
+        assertEquals(bearer.armorClass, after.champions[0].armorClass)
+    }
+
+    @Test
+    fun `attacking, the party keep what they hold`() {
+        val (after, stage) = metXanathar(2)
+
+        assertEquals(listOf(16), stage.questions.map { it.textId?.number })
+        assertEquals(beforeXanathar.champions.map { it.carrying }, after.champions.map { it.carrying })
+        assertTrue(after.isGlobalFlagSet(FlagBit(25)))
+    }
+
+    @Test
+    fun `whatever the answer, he is met once and then comes for them`() {
+        val hisChamber = Location(28, 7)
+        listOf(intArrayOf(1, 1), intArrayOf(2)).forEach { answers ->
+            val (after, _) = metXanathar(*answers)
+            val him = after.monsters.single { it.location == hisChamber }
+            assertEquals(MonsterTypeId(21), him.type)
+            assertEquals(SquarePlace.MIDDLE, him.place)
+            assertEquals(Direction.WEST, him.direction)
+
+            val again = RecordingStage()
+            val afterwards = walkedOnto(12, xanatharsSquare, again, from = after)
+            assertEquals(emptyList(), again.questions)
+            assertEquals(1, afterwards.monsters.count { it.location == hisChamber })
+        }
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
         const val BONES_TEMPLATE = 33
         val BONES = ItemTypeId(33)
         val KENKU_EGG = ItemTypeId(49)
+        val SHIELD = ItemTypeId(27)
+        const val CURSED = 0x20
     }
 }
