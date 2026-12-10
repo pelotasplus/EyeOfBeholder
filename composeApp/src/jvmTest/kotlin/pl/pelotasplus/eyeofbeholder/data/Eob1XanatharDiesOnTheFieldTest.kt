@@ -114,38 +114,56 @@ class Eob1XanatharDiesOnTheFieldTest {
      */
     @Test
     fun `killed by a dagger in flight, he wins a new game with its party`() = runBlocking {
-        val field = ThePlayField(GameTitle.EOB1)
-        try {
-            field.opened("LEVEL12.INF", Location(28, 15), Direction.SOUTH)
-            field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
-            assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(XANATHAR, ahead = 1)))
-            assertNull(field.viewModel.setUp(QaSetup.BringLow))
-
-            field.agentTime.takeOver()
-            var tries = 0
-            while (field.viewModel.observation()?.dialogue == null && tries < MANY_TRIES) {
-                field.viewModel.setUp(QaSetup.GiveItem(A_DAGGER))
-                    ?: field.viewModel.act(AgentAction.Throw(AgentAction.Side.LEFT))
-                field.agentTime.advance(A_TURN)
-                tries++
-            }
-
-            // Won by a throw the party are not held, but the game is over:
-            // nothing but reading the ending is done any more.
-            assertNotNull(field.viewModel.act(AgentAction.FrontRankStrikes), "the front rank swung behind the ending")
-            assertNotNull(field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD)), "the party stepped behind the ending")
-            assertTheEndingRead(readTheEnding(field))
-
-            field.until("a new game") { field.viewModel.observation()?.level == 1 }
-            field.agentTime.advance(A_TURN)
-            val begun = field.viewModel.state.value
-            assertEquals(GameTitle.EOB1.startingAt, begun.game.party.position)
-            assertTrue(begun.game.champions.isNotEmpty(), "the new game has nobody in it")
-            assertTrue(begun.game.items.isNotEmpty(), "the new game has nothing lying in it")
-            assertNull(begun.game.remembersOn(XANATHAR_DIES_ON), "the new game remembers the floor he fell on")
-        } finally {
-            field.leave()
+        // Who wins the fight is down to the dice, and what is tested is what
+        // follows his death: a party he kills first is set up again.
+        var field: ThePlayField? = null
+        for (attempt in 1..ATTEMPTS) {
+            field?.leave()
+            field = ThePlayField(GameTitle.EOB1)
+            if (killedWithADagger(field)) break
         }
+        val won = requireNotNull(field)
+        try {
+            assertNotNull(won.viewModel.observation()?.dialogue, "he was not killed in $ATTEMPTS attempts")
+            wonByADagger(won)
+        } finally {
+            won.leave()
+        }
+    }
+
+    /** Xanathar a square ahead on one hit point, daggers thrown until he dies or the party do. */
+    private suspend fun killedWithADagger(field: ThePlayField): Boolean {
+        field.opened("LEVEL12.INF", Location(28, 15), Direction.SOUTH)
+        field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+        assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(XANATHAR, ahead = 1)))
+        assertNull(field.viewModel.setUp(QaSetup.BringLow))
+
+        field.agentTime.takeOver()
+        var tries = 0
+        while (field.viewModel.observation()?.dialogue == null && tries < MANY_TRIES) {
+            if (field.viewModel.state.value.game.nobodyIsStanding) return false
+            field.viewModel.setUp(QaSetup.GiveItem(A_DAGGER))
+                ?: field.viewModel.act(AgentAction.Throw(AgentAction.Side.LEFT))
+            field.agentTime.advance(A_TURN)
+            tries++
+        }
+        return field.viewModel.observation()?.dialogue != null
+    }
+
+    private suspend fun wonByADagger(field: ThePlayField) {
+        // Won by a throw the party are not held, but the game is over:
+        // nothing but reading the ending is done any more.
+        assertNotNull(field.viewModel.act(AgentAction.FrontRankStrikes), "the front rank swung behind the ending")
+        assertNotNull(field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD)), "the party stepped behind the ending")
+        assertTheEndingRead(readTheEnding(field))
+
+        field.until("a new game") { field.viewModel.observation()?.level == 1 }
+        field.agentTime.advance(A_TURN)
+        val begun = field.viewModel.state.value
+        assertEquals(GameTitle.EOB1.startingAt, begun.game.party.position)
+        assertTrue(begun.game.champions.isNotEmpty(), "the new game has nobody in it")
+        assertTrue(begun.game.items.isNotEmpty(), "the new game has nothing lying in it")
+        assertNull(begun.game.remembersOn(XANATHAR_DIES_ON), "the new game remembers the floor he fell on")
     }
 
     private val resources = ResourceRepositoryImpl(GameTitle.EOB1)
@@ -188,6 +206,7 @@ class Eob1XanatharDiesOnTheFieldTest {
         const val A_DAGGER = "dagger"
         const val A_TURN = 500L
         const val MANY_TRIES = 40
+        const val ATTEMPTS = 6
 
         /** What the agent is told while a script has the party, which a fight or a menu would not say. */
         const val HELD_BY_THE_SCRIPT = "a script is moving the party"
