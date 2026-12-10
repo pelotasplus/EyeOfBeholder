@@ -36,6 +36,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.Spell
 import pl.pelotasplus.eyeofbeholder.data.model.SpellBook
 import pl.pelotasplus.eyeofbeholder.data.model.SpellPages
 import pl.pelotasplus.eyeofbeholder.data.model.SpellSlot
+import pl.pelotasplus.eyeofbeholder.data.model.TheBeholderBonus
 import pl.pelotasplus.eyeofbeholder.data.model.TheFirstEnding
 import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
@@ -204,6 +205,10 @@ class Eob1ScreensGoldenTest {
         }
     }
 
+    /** The page after the ending for a party that found all twelve bonuses: the starting four, and their password. */
+    @Test
+    fun `the Beholder Bonus page`() = Goldens.check("eob1-ending-bonus", screen(bonusPage = true))
+
     /** Bones know whose they are by that person's number plus one; entry 33 is a pile to copy. */
     private fun GameState.carryingAnyasBones(): GameState {
         val made = itemCopiedToCarry(ItemIndex(33))!!
@@ -239,6 +244,8 @@ class Eob1ScreensGoldenTest {
         dyingAt: Int? = null,
         /** A page of [TheFirstEnding], read on the spot where he died. */
         endingPage: Int? = null,
+        /** The Beholder Bonus page, after the ending, for the starting party. */
+        bonusPage: Boolean = false,
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -259,7 +266,7 @@ class Eob1ScreensGoldenTest {
             itemShapes = game.itemShapes,
             monsterRules = MonsterRules.EOB1,
         )
-        val wonHere = dyingAt != null || endingPage != null
+        val wonHere = dyingAt != null || endingPage != null || bonusPage
         val level = meetingOn?.first ?: XANATHAR_DIES_ON.takeIf { wonHere }
         val inf = repository.loadLevel(level?.let { "LEVEL$it.INF" } ?: game.startingLevel).getOrThrow()
         val sublevel = inf.subLevels.single()
@@ -314,12 +321,21 @@ class Eob1ScreensGoldenTest {
         val at = met?.first?.party?.position ?: THE_TRAP.takeIf { wonHere } ?: game.startingAt
         val facing = met?.first?.party?.facing ?: Direction.SOUTH.takeIf { wonHere } ?: game.startingFacing
 
-        val ending = endingPage?.let { page ->
-            val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
+        val readOverTheView = endingPage?.let { page ->
+            TheFirstEnding.pages(DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow(), font)[page]
+        } ?: if (bonusPage) {
+            val earned = (1..12).fold(GameState(party = PartyState(at, facing), champions = party.champions)) { world, bit ->
+                world.globalFlagSet(FlagBit(bit))
+            }
+            TheBeholderBonus.pages(earned, font).single()
+        } else {
+            null
+        }
+        val ending = readOverTheView?.let { page ->
             DialogueScene.layout(
                 frame = null,
                 portrait = null,
-                text = TheFirstEnding.pages(text, font)[page],
+                text = page,
                 buttonLabels = listOf(DialogueScene.MORE),
                 font = font,
                 waitsToBeRead = true,

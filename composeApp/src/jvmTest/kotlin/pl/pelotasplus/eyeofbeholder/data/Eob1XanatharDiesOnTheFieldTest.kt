@@ -106,6 +106,50 @@ class Eob1XanatharDiesOnTheFieldTest {
     }
 
     /**
+     * A party that found the other eleven bonuses earns the twelfth on the
+     * trap, and the ending goes on past text 51 to a page of their names and
+     * their password, read off with MORE like the rest. The starting four's
+     * names square and sum to 191417, 2ebb9, and the page writes its low
+     * sixteen bits.
+     */
+    @Test
+    fun `with all twelve bonuses the ending names the party`() = runBlocking {
+        val field = ThePlayField(GameTitle.EOB1)
+        try {
+            field.opened("LEVEL12.INF", Location(28, 15), Direction.SOUTH)
+            field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+            (1..11).forEach { bit -> assertNull(field.viewModel.setUp(QaSetup.GlobalFlag(bit))) }
+            assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(XANATHAR, ahead = 2)))
+
+            field.agentTime.takeOver()
+            assertNull(field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD)))
+            var waited = 0L
+            while (field.viewModel.observation()?.dialogue == null && waited < A_WHILE) {
+                field.agentTime.advance(POLL)
+                waited += POLL
+            }
+            val read = readTheEnding(field)
+
+            val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
+            val text = DialogueTextRepositoryImpl(resources).text(TheFirstEnding.TEXT).getOrThrow()
+            val ownPages = TheFirstEnding.pages(text, font).size
+            assertEquals(ownPages + 1, read.size, "pages read")
+            assertEquals(List(ownPages) { true } + false, read.map { it.moreToRead })
+            assertEquals(
+                words(
+                    "Congratulations on completing all 12 Beholder Bonuses. " +
+                        "The names of the character in your winning Beholder Bonus party are: " +
+                        "PERICLES \"STUMPY\" WOLFSPIRIT LAURANN Password: ebb9",
+                ),
+                words(read.last().says.joinToString(" ")),
+            )
+            assertEquals(listOf(DialogueScene.MORE), read.last().buttons.map(String::lowercase))
+        } finally {
+            field.leave()
+        }
+    }
+
+    /**
      * Xanathar a square ahead on one hit point, and daggers thrown at him
      * until one lands: a kill made on the fight clock rather than by a hand.
      * A new game is then what the party are in: on the first floor, with its

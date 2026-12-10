@@ -95,6 +95,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.GroupTurns
 import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.model.laidOut
 import pl.pelotasplus.eyeofbeholder.data.model.HandUse
+import pl.pelotasplus.eyeofbeholder.data.model.TheBeholderBonus
 import pl.pelotasplus.eyeofbeholder.data.model.TheFirstEnding
 import pl.pelotasplus.eyeofbeholder.data.model.ThePortal
 import pl.pelotasplus.eyeofbeholder.data.model.XanatharsDeath
@@ -977,6 +978,11 @@ class ViewConeDebugViewModel(
                 turnedAway(event)?.let { why -> return "Not done: $why." }
                 onEvent(event)
                 return null
+            }
+
+            is QaSetup.GlobalFlag -> {
+                if (setup.bit !in 0 until Int.SIZE_BITS) return "A flag word has bits 0 to ${Int.SIZE_BITS - 1}."
+                _state.update { it.copy(game = it.game.globalFlagSet(FlagBit(setup.bit))) }
             }
 
             QaSetup.BringLow -> {
@@ -2042,7 +2048,7 @@ class ViewConeDebugViewModel(
             GameTitle.EOB2 -> playTheEnding()
             GameTitle.EOB1 -> {
                 playTheFirstEnding()
-                Diagnostics.notWrittenYet("the first game's Beholder Bonus page and its fade")
+                Diagnostics.notWrittenYet("the first game's fade at the end")
                 startAgain()
             }
         }
@@ -2050,8 +2056,9 @@ class ViewConeDebugViewModel(
 
     /**
      * Text 51 held up over the view where the game was won, its tune started
-     * first. Every page is read off with MORE, the last one too: nothing here
-     * is answered, and an OK would say there was a question.
+     * first, and after it the Beholder Bonus page for a party that earned it.
+     * Every page is read off with MORE, the last one too: nothing here is
+     * answered, and an OK would say there was a question.
      */
     private suspend fun playTheFirstEnding() {
         val text = dialogueTextRepository.text(TheFirstEnding.TEXT)
@@ -2066,7 +2073,7 @@ class ViewConeDebugViewModel(
         linesReadInTheBox = 0
         playTrack(TheFirstEnding.HEARD)
 
-        val pages = TheFirstEnding.pages(text, font)
+        val pages = TheFirstEnding.pages(text, font) + TheBeholderBonus.pages(_state.value.game, font)
         awaiting.ask {
             _state.update {
                 it.copy(

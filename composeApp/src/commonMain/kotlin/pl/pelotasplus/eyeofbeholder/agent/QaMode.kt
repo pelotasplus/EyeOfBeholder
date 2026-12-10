@@ -53,6 +53,11 @@ sealed interface QaSetup {
     @SerialName("paralyse")
     data class Paralyse(val champion: Int) : QaSetup
 
+    /** Sets bit [bit] of the global flag word, the one no level change clears, as a script would. */
+    @Serializable
+    @SerialName("global_flag")
+    data class GlobalFlag(val bit: Int) : QaSetup
+
     /** The monster straight in front of the party left on one hit point, so whatever lands next kills it. */
     @Serializable
     @SerialName("bring_low")

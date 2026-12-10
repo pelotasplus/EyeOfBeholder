@@ -542,7 +542,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         "{type: give_scroll, spell: name} (a scroll of any spell, onto the pointer), " +
                         "{type: poison, champion: 0-5}, {type: paralyse, champion: 0-5}, " +
                         "{type: spawn_monster, looksLike, ahead: 1..} (copied from one of that look the level places), " +
-                        "{type: bring_low} (the monster in front left on one hit point), {type: heal}.",
+                        "{type: bring_low} (the monster in front left on one hit point), " +
+                        "{type: global_flag, bit: 0-31} (set as a script would), {type: heal}.",
                     properties = buildJsonObject {
                         putJsonObject("setup") {
                             put("type", "object")
