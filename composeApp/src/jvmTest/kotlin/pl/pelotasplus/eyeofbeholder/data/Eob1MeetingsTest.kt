@@ -10,20 +10,29 @@ import pl.pelotasplus.eyeofbeholder.data.model.FlagBit
 import pl.pelotasplus.eyeofbeholder.data.model.GameState
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Inf
+import pl.pelotasplus.eyeofbeholder.data.model.Eob1Npc
+import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
+import pl.pelotasplus.eyeofbeholder.data.model.ItemTypeId
 import pl.pelotasplus.eyeofbeholder.data.model.LevelScriptRunner
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.MetFigure
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterTypeId
+import pl.pelotasplus.eyeofbeholder.data.model.NpcMeeting
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
+import pl.pelotasplus.eyeofbeholder.data.model.PortraitId
 import pl.pelotasplus.eyeofbeholder.data.model.ScriptEvent
 import pl.pelotasplus.eyeofbeholder.data.model.SheetBox
 import pl.pelotasplus.eyeofbeholder.data.model.SquarePlace
+import pl.pelotasplus.eyeofbeholder.data.model.WhatTheGameItselfRemembers
+import pl.pelotasplus.eyeofbeholder.data.model.eob1StartingParty
 import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DecRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.FontRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.InfRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.ItemTypesRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.ItemsRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.MazRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.PalRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
@@ -31,6 +40,7 @@ import pl.pelotasplus.eyeofbeholder.data.repository.VcnRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -64,7 +74,13 @@ class Eob1MeetingsTest {
         from: GameState = GameState(party = PartyState(square, Direction.NORTH)),
     ): GameState = runBlocking {
         val inf = level(number)
-        LevelScriptRunner(inf.script, level = number, kinds = inf.subLevels.first().monsters, game = game).onEvent(
+        LevelScriptRunner(
+            inf.script,
+            level = number,
+            kinds = inf.subLevels.first().monsters,
+            itemTypes = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow(),
+            game = game,
+        ).onEvent(
             triggers = inf.triggers,
             event = ScriptEvent.PARTY_ENTERED,
             state = from,
@@ -143,7 +159,178 @@ class Eob1MeetingsTest {
         answered.buttons.forEach { assertTrue(it.top + DialogueScene.Button.HEIGHT <= PlayField.HEIGHT, "$it is below the box") }
     }
 
+    // --- Taghor, lying wounded on the fourth floor ------------------------------
+
+    private val taghorsSquare = Location(16, 13)
+    private val taghor = MetFigure(OUTTAKE, SheetBox(104, 0, 48, 48), middle = 88, feet = 104)
+
+    private val starting by lazy {
+        runBlocking {
+            val types = ItemTypesRepositoryImpl(resources, game).loadItemTypes().getOrThrow()
+            eob1StartingParty(ItemsRepositoryImpl(resources).loadItems().getOrThrow().items, types)
+        }
+    }
+
+    private val party by lazy {
+        GameState(
+            party = PartyState(taghorsSquare, Direction.NORTH),
+            champions = starting.champions,
+            items = starting.items,
+        )
+    }
+
+    private val partyOfSix by lazy {
+        val first = starting.champions.first()
+        party.copy(
+            champions = starting.champions.mapIndexed { slot, who ->
+                if (who.inTheParty) who else first.copy(name = "Spare$slot", carrying = first.carrying.map { ItemIndex(ItemIndex.NOTHING) })
+            },
+        )
+    }
+
+    private fun metTaghor(vararg answers: Int, from: GameState = party): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(4, taghorsSquare, stage, from) to stage
+    }
+
+    @Test
+    fun `Taghor is found lying, and the party asked what to do`() {
+        val (_, stage) = metTaghor(3)
+
+        val question = stage.questions.first()
+        assertEquals(DialogueTextId(8), question.textId)
+        assertEquals(listOf("Tend his wounds", "Talk", "Leave"), question.words)
+        assertEquals(listOf(taghor), question.figures)
+    }
+
+    @Test
+    fun `talking to him is read, and the question comes back without Talk`() {
+        val (after, stage) = metTaghor(2, 1, 2)
+
+        assertEquals(listOf(8, 1, 8), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[1].words)
+        assertEquals(listOf("Tend his wounds", "Leave"), stage.questions[2].words)
+        assertTrue(after.isGlobalFlagSet(FlagBit(13)))
+        assertFalse(after.isGlobalFlagSet(FlagBit(14)))
+    }
+
+    @Test
+    fun `leaving him remembers nothing, so he is met again`() {
+        val (after, stage) = metTaghor(3)
+
+        assertEquals(listOf(8), stage.questions.map { it.textId?.number })
+        assertFalse(after.isGlobalFlagSet(FlagBit(13)))
+        assertFalse(after.isGlobalFlagSet(FlagBit(14)))
+        assertEquals(after.champions.count { it.inTheParty }, party.champions.count { it.inTheParty })
+    }
+
+    @Test
+    fun `tended, he asks to come along, and joins in the first free place`() {
+        val (after, stage) = metTaghor(1, 1, 1)
+
+        assertEquals(listOf(8, 12, 23), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(NpcMeeting.YES, NpcMeeting.NO), stage.questions[1].words)
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[2].words)
+        val place = party.champions.indexOfFirst { !it.inTheParty }
+        assertEquals("Taghor", after.champions[place].name)
+        assertEquals(PortraitId(-7), after.champions[place].portrait)
+        assertTrue(after.champions[place].inTheParty)
+        assertTrue(after.isGlobalFlagSet(FlagBit(14)))
+    }
+
+    @Test
+    fun `his joining is not the second game's somebody let along`() {
+        val (after, _) = metTaghor(1, 1, 1)
+
+        assertFalse(after.flags.has(WhatTheGameItselfRemembers.SOMEBODY_WAS_LET_ALONG))
+    }
+
+    @Test
+    fun `turned down, he says so and stays, and the meeting is over`() {
+        val (after, stage) = metTaghor(1, 2, 1)
+
+        assertEquals(listOf(8, 12, 2), stage.questions.map { it.textId?.number })
+        assertEquals(listOf(DialogueScene.MORE), stage.questions[2].words)
+        assertTrue(after.champions.none { it.name == "Taghor" })
+        assertTrue(after.isGlobalFlagSet(FlagBit(14)))
+    }
+
+    @Test
+    fun `once tended he is not met again, whatever the answer`() {
+        listOf(intArrayOf(1, 1, 1), intArrayOf(1, 2, 1)).forEach { answers ->
+            val (after, _) = metTaghor(*answers)
+            val again = RecordingStage()
+            walkedOnto(4, taghorsSquare, again, from = after)
+            assertEquals(emptyList(), again.questions)
+        }
+    }
+
+    @Test
+    fun `having talked, he is asked about again without Talk`() {
+        val (talked, _) = metTaghor(2, 1, 2)
+
+        val (_, again) = metTaghor(2, from = talked)
+        assertEquals(listOf("Tend his wounds", "Leave"), again.questions.single().words)
+    }
+
+    @Test
+    fun `a party of six are asked who to drop, and can cancel`() {
+        val (after, stage) = metTaghor(1, 1, 1, 7, from = partyOfSix)
+
+        assertEquals("CANCEL", stage.questions.last().words.last())
+        assertEquals(partyOfSix.champions.map { it.name }, after.champions.map { it.name })
+        assertTrue(after.isGlobalFlagSet(FlagBit(14)))
+    }
+
+    /** Bones worth one more than the number he is met by: his own. */
+    private fun GameState.carryingTaghorsBones(slot: Int): GameState {
+        val made = itemCopiedToCarry(ItemIndex(BONES_TEMPLATE))!!
+        val bones = made.world.items[made.slot.value].copy(value = Eob1Npc.TAGHOR.ordinal + 1)
+        val who = made.world.champions[slot]
+        val pack = who.carrying.toMutableList().also { it[it.indexOfFirst { item -> !item.isSomething }] = made.slot }
+        return made.world.copy(
+            items = made.world.items.toMutableList().also { it[made.slot.value] = bones },
+            champions = made.world.champions.toMutableList().also { it[slot] = who.copy(carrying = pack) },
+        )
+    }
+
+    /** The template new bones are copied from is worth his number too, and lies nowhere a party can reach. */
+    private val GameState.taghorsBonesAnywhere
+        get() = items.filterIndexed { slot, it ->
+            slot != BONES_TEMPLATE && it.exists && it.type == BONES && it.value == Eob1Npc.TAGHOR.ordinal + 1
+        }
+
+    @Test
+    fun `his bones, carried, go when he joins`() {
+        val (after, _) = metTaghor(1, 1, 1, from = party.carryingTaghorsBones(slot = 0))
+
+        assertEquals(emptyList(), after.taghorsBonesAnywhere)
+    }
+
+    @Test
+    fun `his bones go even when the one carrying them is dropped to make room`() {
+        val (after, _) = metTaghor(1, 1, 1, 6, from = partyOfSix.carryingTaghorsBones(slot = 5))
+
+        assertEquals(emptyList(), after.taghorsBonesAnywhere)
+    }
+
+    @Test
+    fun `cancelling keeps his bones`() {
+        val (after, _) = metTaghor(1, 1, 1, 7, from = partyOfSix.carryingTaghorsBones(slot = 5))
+
+        assertEquals(1, after.taghorsBonesAnywhere.size)
+    }
+
+    @Test
+    fun `a party of six who drop somebody take him in their place`() {
+        val (after, _) = metTaghor(1, 1, 1, 6, from = partyOfSix)
+
+        assertEquals(partyOfSix.champions.take(5).map { it.name } + "Taghor", after.champions.map { it.name })
+    }
+
     private companion object {
         const val OUTTAKE = "OUTTAKE.CPS"
+        const val BONES_TEMPLATE = 33
+        val BONES = ItemTypeId(33)
     }
 }

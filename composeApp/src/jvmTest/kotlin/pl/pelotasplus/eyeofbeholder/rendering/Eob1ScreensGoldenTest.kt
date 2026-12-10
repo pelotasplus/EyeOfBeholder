@@ -102,6 +102,11 @@ class Eob1ScreensGoldenTest {
     fun `the dark-robed mage met`() =
         Goldens.check("eob1-met-dark-robed-mage", screen(meetingOn = 6 to Location(26, 15)))
 
+    /** Lying wounded on the fourth floor, and the party asked what to do. */
+    @Test
+    fun `Taghor met`() =
+        Goldens.check("eob1-met-taghor", screen(meetingOn = 4 to Location(16, 13)))
+
     private fun screen(
         menu: CampMenu? = null,
         withTheParty: Boolean = true,
@@ -151,7 +156,7 @@ class Eob1ScreensGoldenTest {
 
         val met = meetingOn?.let { (level, square) ->
             val stage = RecordingStage()
-            LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, game = game).onEvent(
+            LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, itemTypes = types, game = game).onEvent(
                 triggers = inf.triggers,
                 event = ScriptEvent.PARTY_ENTERED,
                 state = GameState(party = PartyState(square, Direction.NORTH), champions = party.champions, items = party.items),
@@ -160,7 +165,7 @@ class Eob1ScreensGoldenTest {
             )
             val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
             val world = stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world
-            val question = stage.questions.single()
+            val question = stage.questions.first()
             val figure = question.figures.single()
             val said = DialogueTextRepositoryImpl(resources).text(question.textId!!).getOrThrow().pages.joinToString("\n")
             val pages = DialogueScene.boxfulsLeft(

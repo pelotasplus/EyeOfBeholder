@@ -917,7 +917,7 @@ class LevelScriptRunner(
                         // first-game meeting must never look up a second-game one.
                         is Encounter.NpcSequence -> {
                             val after = if (game == GameTitle.EOB1) {
-                                Eob1Meetings.held(token.npc, state, stage)
+                                Eob1Meetings.held(token.npc, state, stage) { world, who -> takenAlong(world, who, stage) }
                             } else {
                                 NpcMeeting.called(token.npc)?.let { met(it, state, stage) }
                             }
@@ -1172,6 +1172,25 @@ class LevelScriptRunner(
     }
 
     /**
+     * One of the first game's people in the party, carrying their own things,
+     * once room is made for them.
+     *
+     * Their bones, if the party carry them, go before anybody is dropped:
+     * whoever is dropped leaves what they carried on the floor, and bones on
+     * the floor are no longer the party's to let go of. Cancelling keeps them.
+     */
+    private suspend fun takenAlong(state: GameState, who: Eob1Npc, stage: ScriptStage): GameState {
+        val types = itemTypes ?: return state.also {
+            Logger.w { "No item types, so ${who.name} cannot be made ready to join" }
+        }
+        val npc = NpcId(who.ordinal)
+        val room = madeRoomFor(state.withoutBonesOf(npc), stage) ?: return state
+        val ready = room.madeReady(who, types)
+
+        return ready.world.joinedBy(ready.champion, npc)
+    }
+
+    /**
      * The world with a place free in the party, or null where the party would
      * rather keep the six they have.
      *
@@ -1195,7 +1214,7 @@ class LevelScriptRunner(
             ScriptQuestion(
                 textId = null,
                 buttons = emptyList(),
-                words = standing.map { (_, who) -> who.name } + NpcMeeting.ABORT,
+                words = standing.map { (_, who) -> who.name } + game.wayOut,
                 scene = emptyList(),
                 spoken = NpcMeeting.ONLY_SIX,
             ),
@@ -1231,7 +1250,7 @@ class LevelScriptRunner(
             ScriptQuestion(
                 textId = null,
                 buttons = emptyList(),
-                words = standing.map { (_, who) -> who.name } + NpcMeeting.ABORT,
+                words = standing.map { (_, who) -> who.name } + game.wayOut,
                 scene = emptyList(),
             ),
         )
@@ -1261,7 +1280,7 @@ class LevelScriptRunner(
             ScriptQuestion(
                 textId = null,
                 buttons = emptyList(),
-                words = dead.map { (_, who) -> who.name } + bones.map { (_, who) -> who.name } + NpcMeeting.ABORT,
+                words = dead.map { (_, who) -> who.name } + bones.map { (_, who) -> who.name } + game.wayOut,
                 scene = emptyList(),
             ),
         )

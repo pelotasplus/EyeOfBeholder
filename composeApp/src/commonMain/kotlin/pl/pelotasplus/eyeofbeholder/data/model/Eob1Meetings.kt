@@ -9,32 +9,99 @@ package pl.pelotasplus.eyeofbeholder.data.model
  */
 internal object Eob1Meetings {
 
-    /** The world after meeting [npc], or null for a meeting not written yet. */
-    suspend fun held(npc: NpcId, state: GameState, stage: ScriptStage): GameState? {
-        val meeting = MEETINGS[npc] ?: return null
-        stage.show(state)
-        return meeting(state, stage)
+    /** Putting somebody met into the party, room made for them first. */
+    fun interface Joining {
+        suspend fun join(world: GameState, who: Eob1Npc): GameState
     }
 
-    private val MEETINGS: Map<NpcId, suspend (GameState, ScriptStage) -> GameState> = mapOf(
-        NpcId(6) to { state, stage ->
-            stage.reads(21, standing(DARK_ROBED_MAGE))
+    /** The world after meeting [npc], or null for a meeting not written yet. */
+    suspend fun held(npc: NpcId, state: GameState, stage: ScriptStage, joining: Joining): GameState? {
+        val meeting = MEETINGS[npc] ?: return null
+        stage.show(state)
+        return Held(stage, joining).meeting(state)
+    }
+
+    private class Held(val stage: ScriptStage, val joining: Joining) {
+
+        /** A speech that is only read, on MORE. */
+        suspend fun reads(text: DialogueTextId, vararg figures: MetFigure) {
+            stage.ask(question(text, listOf(DialogueScene.MORE), figures.toList(), waitsToBeRead = true))
+        }
+
+        /** Which of [words] was chosen, counted from zero. */
+        suspend fun asks(text: DialogueTextId, words: List<String>, vararg figures: MetFigure): Int =
+            stage.ask(question(text, words, figures.toList(), waitsToBeRead = false)).number - 1
+
+        suspend fun offeredAPlace(
+            world: GameState,
+            who: Eob1Npc,
+            asks: DialogueTextId,
+            agreed: DialogueTextId,
+            refused: DialogueTextId,
+            vararg figures: MetFigure,
+        ): GameState {
+            val yes = asks(asks, listOf(NpcMeeting.YES, NpcMeeting.NO), *figures) == 0
+            reads(if (yes) agreed else refused, *figures)
+            return if (yes) joining.join(world, who) else world
+        }
+
+        private fun question(
+            text: DialogueTextId,
+            words: List<String>,
+            figures: List<MetFigure>,
+            waitsToBeRead: Boolean,
+        ) =
+            ScriptQuestion(
+                textId = text,
+                buttons = emptyList(),
+                words = words,
+                scene = emptyList(),
+                waitsToBeRead = waitsToBeRead,
+                figures = figures,
+            )
+    }
+
+    private val MEETINGS: Map<NpcId, suspend Held.(GameState) -> GameState> = mapOf(
+        // Asked again for as long as the party only talk.
+        NpcId(0) to { state ->
+            val taghor = standing(WOUNDED_DWARF)
+            var world = state
+            var tended = false
+            while (!tended) {
+                val talked = world.isGlobalFlagSet(TALKED_TO_TAGHOR)
+                val choice = asks(DialogueTextId(8), if (talked) TEND_OR_LEAVE else TEND_TALK_OR_LEAVE, taghor)
+                when {
+                    choice == 0 -> {
+                        world = offeredAPlace(
+                            world,
+                            Eob1Npc.TAGHOR,
+                            asks = DialogueTextId(12),
+                            agreed = DialogueTextId(23),
+                            refused = DialogueTextId(2),
+                            taghor,
+                        ).globalFlagSet(TAGHOR_TENDED)
+                        tended = true
+                    }
+                    choice == 1 && !talked -> {
+                        reads(DialogueTextId(1), taghor)
+                        world = world.globalFlagSet(TALKED_TO_TAGHOR)
+                    }
+                    else -> break
+                }
+            }
+            world
+        },
+        NpcId(6) to { state ->
+            reads(DialogueTextId(21), standing(DARK_ROBED_MAGE))
             state.globalFlagSet(FlagBit(24))
         },
     )
 
-    private suspend fun ScriptStage.reads(text: Int, vararg figures: MetFigure) {
-        ask(
-            ScriptQuestion(
-                textId = DialogueTextId(text),
-                buttons = emptyList(),
-                words = listOf(DialogueScene.MORE),
-                scene = emptyList(),
-                waitsToBeRead = true,
-                figures = figures.toList(),
-            ),
-        )
-    }
+    private val TALKED_TO_TAGHOR = FlagBit(13)
+    private val TAGHOR_TENDED = FlagBit(14)
+
+    private val TEND_TALK_OR_LEAVE = listOf("Tend his wounds", "Talk", "Leave")
+    private val TEND_OR_LEAVE = listOf("Tend his wounds", "Leave")
 
     private fun standing(shape: Int, middle: Int = MIDDLE, feet: Int = FLOOR) =
         MetFigure(SHEET, SHAPES[shape], middle, feet)
@@ -43,6 +110,7 @@ internal object Eob1Meetings {
     private const val MIDDLE = 88
     private const val FLOOR = 104
 
+    private const val WOUNDED_DWARF = 2
     private const val DARK_ROBED_MAGE = 17
 
     /**
