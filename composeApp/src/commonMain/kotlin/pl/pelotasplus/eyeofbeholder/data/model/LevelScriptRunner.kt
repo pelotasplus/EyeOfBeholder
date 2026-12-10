@@ -905,6 +905,11 @@ class LevelScriptRunner(
                     "the script will read its result as unanswered",
                 )
 
+                // A word from the manual, asked to let the party on. It is
+                // taken as given, so the script goes on as it does after a
+                // right answer, and nothing comes up.
+                Encounter.PasswordCheck -> Unit
+
                 // A set piece takes the screen and the party with it: whatever
                 // the player had open comes down before it starts, and they
                 // cannot be steered out from under it while it plays.
