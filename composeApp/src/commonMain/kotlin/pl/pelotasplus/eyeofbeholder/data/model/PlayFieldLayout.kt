@@ -26,6 +26,8 @@ data class PlayFieldLayout(
     val unseenFace: UnseenFace,
     val book: SpellBookLayout,
     val metFaces: MetFaces,
+    /** The sheet holding the box a speaker is drawn in, or null where a speaker stands unframed. */
+    val dialogueFrame: String?,
     /** Whether turning a page clears the box, rather than scrolling it on. */
     val aTurnedPageStartsEmpty: Boolean,
 ) {
@@ -45,6 +47,7 @@ data class PlayFieldLayout(
             unseenFace = UnseenFace.BLACKED_OUT,
             book = SpellBookLayout.EOB1,
             metFaces = MetFaces(sheet = "OUTTAKE.CPS", top = 160),
+            dialogueFrame = null,
             aTurnedPageStartsEmpty = true,
         )
 
@@ -63,6 +66,7 @@ data class PlayFieldLayout(
             unseenFace = UnseenFace.FADED,
             book = SpellBookLayout.EOB2,
             metFaces = MetFaces(sheet = "OUTPORTS.CPS", top = 0),
+            dialogueFrame = "BORDER.CPS",
             aTurnedPageStartsEmpty = false,
         )
     }

@@ -8,6 +8,9 @@ import pl.pelotasplus.eyeofbeholder.data.model.faceOf
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.Font
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
+import kotlinx.coroutines.runBlocking
+import pl.pelotasplus.eyeofbeholder.data.repository.CpsRepositoryImpl
+import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,6 +56,24 @@ class Eob1PlayFieldLayoutTest {
         assertEquals(0 to 31, seventh(rows, GameTitle.EOB2).let { it.pixels.first().value to it.pixels.last().value })
         assertEquals("OUTTAKE.CPS", GameTitle.EOB1.playField.metFaces.sheet)
         assertEquals("OUTPORTS.CPS", GameTitle.EOB2.playField.metFaces.sheet)
+    }
+
+    @Test
+    fun `each game's play field asks only for its own sheets`() = runBlocking {
+        for (game in GameTitle.entries) {
+            val cps = CpsRepositoryImpl(ResourceRepositoryImpl(game))
+            val sheets = listOfNotNull(game.playField.metFaces.sheet, game.playField.dialogueFrame)
+            for (sheet in sheets) {
+                cps.loadCps(sheet).onFailure { throw AssertionError("$game asks for $sheet", it) }
+            }
+        }
+    }
+
+    /** The first game ships no box to frame a speaker in; the second does. */
+    @Test
+    fun `only the second game frames a speaker`() {
+        assertEquals(null, GameTitle.EOB1.playField.dialogueFrame)
+        assertEquals("BORDER.CPS", GameTitle.EOB2.playField.dialogueFrame)
     }
 
     /** Turned to stone is trouble the second game reddens a name for, and the first does not. */

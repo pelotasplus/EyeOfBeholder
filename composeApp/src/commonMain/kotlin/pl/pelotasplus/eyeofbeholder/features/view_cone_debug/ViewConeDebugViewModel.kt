@@ -1216,9 +1216,11 @@ class ViewConeDebugViewModel(
             cpsRepository.loadCps(DECORATIONS_CPS)
                 .onSuccess { decorations = it }
                 .onFailure { Logger.e(it) { "Error while loading $DECORATIONS_CPS" } }
-            cpsRepository.loadCps(DIALOGUE_FRAME_CPS)
-                .onSuccess { dialogueFrame = it }
-                .onFailure { Logger.e(it) { "Error while loading $DIALOGUE_FRAME_CPS" } }
+            game.playField.dialogueFrame?.let { sheet ->
+                cpsRepository.loadCps(sheet)
+                    .onSuccess { dialogueFrame = it }
+                    .onFailure { Logger.e(it) { "Error while loading $sheet" } }
+            }
             fontRepository.loadFont(DIALOGUE_FONT)
                 .onSuccess { font = it }
                 .onFailure { Logger.e(it) { "Error while loading $DIALOGUE_FONT" } }
@@ -6784,7 +6786,6 @@ class ViewConeDebugViewModel(
 
         private const val PLAY_FIELD_CPS = "PLAYFLD.CPS"
         private const val DECORATIONS_CPS = "DECORATE.CPS"
-        private const val DIALOGUE_FRAME_CPS = "BORDER.CPS"
         private const val DIALOGUE_FONT = "FONT6.FNT"
 
         /** The bigger one the interface is set in. */
