@@ -55,6 +55,15 @@ class DialogueSceneTest {
         assertTrue(long.top > short.top, "answers should sit below the speech")
     }
 
+    /**
+     * The answers start four pixels below the last line written: a line of
+     * speech is 6 high and starts at 125, so one line puts them at 135.
+     */
+    @Test
+    fun `answers start just under the last line`() {
+        assertEquals(135, layout("yes", "no").buttons.first().top)
+    }
+
     @Test
     fun `two answers sit inset`() {
         assertEquals(listOf(59, 166), layout("yes", "no").buttons.map { it.left })

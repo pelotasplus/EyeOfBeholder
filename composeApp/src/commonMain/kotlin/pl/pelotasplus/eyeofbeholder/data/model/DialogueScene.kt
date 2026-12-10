@@ -309,7 +309,7 @@ data class DialogueScene(
             alsoStanding: List<Picture> = emptyList(),
         ): DialogueScene {
             val lines = font.wrap(text, readOff.textWidth)
-            val buttonTop = (lines.size + 1) * font.height + readOff.textTop + 4
+            val buttonTop = lines.size * font.height + readOff.textTop + 4
             val places =
                 if (buttonLabels.size > TWO_ACROSS.size) inAGrid(buttonLabels.size) else TWO_ACROSS
 

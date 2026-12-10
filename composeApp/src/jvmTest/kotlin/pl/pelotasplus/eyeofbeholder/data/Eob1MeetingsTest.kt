@@ -156,6 +156,18 @@ class Eob1MeetingsTest {
         assertEquals(Direction.WEST, mage.direction)
     }
 
+    /** Kirath's and Tyrra's questions fill the strip to its last line, and their answers still go under them. */
+    @Test
+    fun `a question that fills the strip still has its answers on screen`() = runBlocking {
+        val font = FontRepositoryImpl(resources).loadFont("FONT6.FNT").getOrThrow()
+        listOf(36, 40).forEach { id ->
+            val text = DialogueTextRepositoryImpl(resources).text(DialogueTextId(id)).getOrThrow().pages.joinToString("\n")
+            val asked = DialogueScene.layout(frame = null, portrait = null, text = text, buttonLabels = listOf("ONE", "TWO"), font = font)
+            assertEquals(10, asked.lines.size, "text $id")
+            asked.buttons.forEach { assertTrue(it.top + DialogueScene.Button.HEIGHT <= PlayField.HEIGHT, "text $id: $it is off the screen") }
+        }
+    }
+
     /** The longest of them, a question that runs to several pages before its answers. */
     @Test
     fun `the last page of a long question has its answers inside the box`() = runBlocking {
