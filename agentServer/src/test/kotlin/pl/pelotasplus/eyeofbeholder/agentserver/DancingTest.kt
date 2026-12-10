@@ -159,4 +159,75 @@ class DancingTest {
 
         assertEquals(emptyList(), blowsSince(before, after))
     }
+
+    @Test
+    fun `a front-rank hand that held something and did not go is named, a shield or an empty hand is not`() {
+        val before = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Axe","Guinsoo"],"conditions":[]},
+                {"name":"PERICLES","hands":["empty","+1 Shield"],"conditions":[]},
+                {"name":"LAURANN","hands":["Dagger","Spellbook"],"conditions":[]}
+            ]}""",
+        )
+        val after = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Axe (recovering, last: 7)","Guinsoo"],"conditions":[]},
+                {"name":"PERICLES","hands":["empty","+1 Shield"],"conditions":[]},
+                {"name":"LAURANN","hands":["Dagger","Spellbook"],"conditions":[]}
+            ]}""",
+        )
+
+        assertEquals(listOf("STUMPY's Guinsoo"), handsThatStayedStill(before, after))
+    }
+
+    @Test
+    fun `a hand already recovering before the strike, or of a champion who is down, is not named`() {
+        val before = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Axe (recovering)","Guinsoo"],"conditions":["down"]},
+                {"name":"PERICLES","hands":["Long sword (recovering)","empty"],"conditions":[]}
+            ]}""",
+        )
+        val after = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Axe","Guinsoo"],"conditions":["down"]},
+                {"name":"PERICLES","hands":["Long sword","empty"],"conditions":[]}
+            ]}""",
+        )
+
+        assertEquals(emptyList(), handsThatStayedStill(before, after))
+    }
+
+    @Test
+    fun `a hand still telling an older blow that did not go is named by what it holds`() {
+        val before = seen("""{"party":[{"name":"STUMPY","hands":["Axe (last: 4)","Guinsoo (last: 7)"],"conditions":[]}]}""")
+        val after = seen("""{"party":[{"name":"STUMPY","hands":["Axe (6)","Guinsoo (last: 7)"],"conditions":[]}]}""")
+
+        assertEquals(listOf("STUMPY's Guinsoo"), handsThatStayedStill(before, after))
+    }
+
+    @Test
+    fun `a hand showing its report before the strike was not ready`() {
+        val before = seen("""{"party":[{"name":"STUMPY","hands":["Axe (CAN'T REACH)","empty"],"conditions":[]}]}""")
+        val after = seen("""{"party":[{"name":"STUMPY","hands":["Axe (last: CAN'T REACH)","empty"],"conditions":[]}]}""")
+
+        assertEquals(emptyList(), handsThatStayedStill(before, after))
+    }
+
+    @Test
+    fun `with nothing seen before, an idle hand is taken as ready`() {
+        val after = seen("""{"party":[{"name":"STUMPY","hands":["Axe (7)","Dart"],"conditions":[]}]}""")
+
+        assertEquals(listOf("STUMPY's Dart"), handsThatStayedStill(null, after))
+    }
+
+    @Test
+    fun `a champion turned to stone, and books and holy symbols, are not named`() {
+        val hands = """{"party":[
+            {"name":"STUMPY","hands":["Long sword","Dart"],"conditions":["stone","held"]},
+            {"name":"PERICLES","hands":["Paladin Holy Symbol","Spell Book"],"conditions":[]}
+        ]}"""
+
+        assertEquals(emptyList(), handsThatStayedStill(seen(hands), seen(hands)))
+    }
 }

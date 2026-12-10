@@ -93,6 +93,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     suspend fun fight(rounds: Int, stand: Boolean = false, backOff: Boolean = false): Outcome {
         if (backOff) return fightBackingOff(rounds)
         val shown = mutableListOf<String>()
+        val named = mutableSetOf<String>()
         repeat(rounds) { round ->
             val now = observe() ?: return Outcome("The game gave no observation.", null)
             if (!somethingInFront(now)) return Outcome(summary("Nothing stands in front after $round rounds", shown), now)
@@ -106,7 +107,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
             actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
             game.ask("wait", buildJsonObject { put("ms", REPORT_SHOWS) }, within = REPORT_SHOWS + Games.ANSWER_WITHIN)
-            observe()?.let { shown += "round ${round + 1}: " + blowsSince(now, it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+            observe()?.let { shown += roundShown(round, now, it, named) }
 
             if (aside == null) {
                 game.ask("wait", buildJsonObject { put("ms", HANDS_RECOVER) }, within = HANDS_RECOVER + Games.ANSWER_WITHIN)
@@ -134,6 +135,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      */
     private suspend fun fightBackingOff(rounds: Int): Outcome {
         val shown = mutableListOf<String>()
+        val named = mutableSetOf<String>()
         repeat(rounds) { round ->
             val now = waitForSomethingInFront() ?: return Outcome(summary("Nothing followed after $round rounds", shown), observe())
             now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
@@ -141,7 +143,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
             actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
             wait(REPORT_SHOWS)
-            observe()?.let { shown += "round ${round + 1}: " + blowsSince(now, it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+            observe()?.let { shown += roundShown(round, now, it, named) }
 
             if (!map.safeBehind()) {
                 return Outcome(summary("The square behind is unseen or has had something on its floor, so the party did not back into it", shown), observe())
@@ -217,6 +219,14 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             }
         }
         return Outcome(summary("Danced for ${mostMs / 1000} s", shown), observe())
+    }
+
+    /** What a round showed, naming a hand that did not go only the first time, since it stays still every round. */
+    private fun roundShown(round: Int, before: JsonObject, after: JsonObject, named: MutableSet<String>): String {
+        val blows = blowsSince(before, after).ifEmpty { listOf("nothing shown") }.joinToString(", ")
+        val still = handsThatStayedStill(before, after).filter(named::add)
+        val left = if (still.isEmpty()) "" else " (did not go: ${still.joinToString()}; a weapon that is thrown or shot goes with use_hand)"
+        return "round ${round + 1}: $blows$left"
     }
 
     private suspend fun waitForSomethingInFront(): JsonObject? {

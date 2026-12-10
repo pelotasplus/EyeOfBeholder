@@ -190,5 +190,35 @@ internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
     }
 }
 
+/**
+ * Front-rank hands that held something, were ready, and still show nothing
+ * after a strike: what a strike leaves alone, such as a weapon that is
+ * thrown or shot, which goes only with `use_hand`. Shields, books and holy
+ * symbols are never swung and are left out.
+ *
+ * A hand is idle when it shows nothing of its own or only `last:`, which
+ * stays after a blow until the next one, whatever the hand holds now.
+ */
+internal fun handsThatStayedStill(before: JsonObject?, after: JsonObject): List<String> {
+    fun frontRank(seen: JsonObject?) = (seen?.get("party") as? JsonArray).orEmpty().take(FRONT_RANK).map { it.jsonObject }
+    fun handsOf(who: JsonObject) = (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+    fun idle(hand: String) = hand.substringAfter(" (", "").let { it.isEmpty() || it.startsWith("last: ") }
+    val earlier = frontRank(before).associate { it["name"]!!.jsonPrimitive.content to handsOf(it) }
+
+    return frontRank(after).flatMap { who ->
+        val name = who["name"]!!.jsonPrimitive.content
+        val out = (who["conditions"] as? JsonArray).orEmpty().any { it.jsonPrimitive.content in UNABLE }
+        if (out) return@flatMap emptyList()
+        handsOf(who).mapIndexedNotNull { index, hand ->
+            val item = hand.substringBefore(" (")
+            val wasReady = earlier[name]?.getOrNull(index)?.let(::idle) ?: true
+            val swingable = item != "empty" && NEVER_SWUNG.none { item.contains(it, ignoreCase = true) }
+            item.takeIf { wasReady && idle(hand) && swingable }
+        }.map { "$name's $it" }
+    }
+}
+
+private val NEVER_SWUNG = listOf("shield", "spellbook", "spell book", "holy symbol")
+
 private const val FRONT_RANK = 2
-private val UNABLE = setOf("down", "dead", "paralysed")
+private val UNABLE = setOf("down", "dead", "paralysed", "stone", "held")

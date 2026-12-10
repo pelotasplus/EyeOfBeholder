@@ -49,9 +49,11 @@ observation it stopped on.
 - `step_when_clear` — one step forward onto a square whose floor comes and
   goes (a timed pit), taken the moment it is seen bare after being seen open.
 - `fight` — the front rank strikes until nothing stands in front; says what
-  each hand showed (a number is a hit, MISS, CAN'T REACH). With `back_off` it
-  strikes and steps back before the swing, and strikes again when the monster
-  follows; it backs only into a square seen and never seen with a pit on it.
+  each hand showed (a number is a hit, MISS, CAN'T REACH), and names once a
+  hand that held something and did not go — a weapon that is thrown or shot
+  goes only with `use_hand`. With `back_off` it strikes and steps back before
+  the swing, and strikes again when the monster follows; it backs only into a
+  square seen and never seen with a pit on it.
 - `dance` — for a caster, breather or gazer, in a room: strikes when it
   stands in front facing elsewhere, steps out of its line when it turns to
   the party, steps beside it on its blind side when it waits on a diagonal.
