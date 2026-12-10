@@ -71,6 +71,8 @@ enum class Eob1Npc(private val record: Champion, private val kit: List<Pair<Carr
         return Ready(after, dressed.copy(armorClass = types.armourClassOf(dressed, after.items)))
     }
 
+    val calledIt: String get() = record.name
+
     data class Ready(val world: GameState, val champion: Champion)
 
     companion object {

@@ -917,8 +917,8 @@ class LevelScriptRunner(
                         // first-game meeting must never look up a second-game one.
                         is Encounter.NpcSequence -> {
                             val after = if (game == GameTitle.EOB1) {
-                                Eob1Meetings.held(token.npc, state, stage, Eob1Meetings.Floor(level, dice, itemTypes)) { world, who ->
-                                    takenAlong(world, who, stage)
+                                Eob1Meetings.held(token.npc, state, stage, Eob1Meetings.Floor(level, dice, itemTypes)) { world, who, figures ->
+                                    takenAlong(world, who, stage, figures)
                                 }
                             } else {
                                 NpcMeeting.called(token.npc)?.let { met(it, state, stage) }
@@ -1181,12 +1181,12 @@ class LevelScriptRunner(
      * whoever is dropped leaves what they carried on the floor, and bones on
      * the floor are no longer the party's to let go of. Cancelling keeps them.
      */
-    private suspend fun takenAlong(state: GameState, who: Eob1Npc, stage: ScriptStage): GameState {
+    private suspend fun takenAlong(state: GameState, who: Eob1Npc, stage: ScriptStage, figures: List<MetFigure>): GameState {
         val types = itemTypes ?: return state.also {
             Logger.w { "No item types, so ${who.name} cannot be made ready to join" }
         }
         val npc = NpcId(who.ordinal)
-        val room = madeRoomFor(state.withoutBonesOf(npc), stage) ?: return state
+        val room = madeRoomFor(state.withoutBonesOf(npc), stage, figures) ?: return state
         val ready = room.madeReady(who, types)
 
         return ready.world.joinedBy(ready.champion, npc)
@@ -1205,7 +1205,7 @@ class LevelScriptRunner(
      * Whoever is dropped leaves everything they carried on the floor
      * underfoot, in one of the two corners in front of the party.
      */
-    private suspend fun madeRoomFor(state: GameState, stage: ScriptStage): GameState? {
+    private suspend fun madeRoomFor(state: GameState, stage: ScriptStage, figures: List<MetFigure> = emptyList()): GameState? {
         if (state.roomForOneMore) return state
 
         val standing = state.champions
@@ -1219,6 +1219,7 @@ class LevelScriptRunner(
                 words = standing.map { (_, who) -> who.name } + game.wayOut,
                 scene = emptyList(),
                 spoken = NpcMeeting.ONLY_SIX,
+                figures = figures,
             ),
         )
 

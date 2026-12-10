@@ -4,6 +4,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.Champion
+import pl.pelotasplus.eyeofbeholder.data.model.Dice
+import pl.pelotasplus.eyeofbeholder.data.model.Holding
+import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
+import pl.pelotasplus.eyeofbeholder.data.model.RunningSpell
+import pl.pelotasplus.eyeofbeholder.data.model.Spell
+import pl.pelotasplus.eyeofbeholder.data.model.SpellsRunning
+import pl.pelotasplus.eyeofbeholder.data.model.WhatABlowLeaves
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueScene
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
 import pl.pelotasplus.eyeofbeholder.data.model.Direction
@@ -23,6 +30,7 @@ import pl.pelotasplus.eyeofbeholder.data.model.LevelScriptRunner
 import pl.pelotasplus.eyeofbeholder.data.model.Location
 import pl.pelotasplus.eyeofbeholder.data.model.MetFigure
 import pl.pelotasplus.eyeofbeholder.data.model.MonsterTypeId
+import pl.pelotasplus.eyeofbeholder.data.model.NpcId
 import pl.pelotasplus.eyeofbeholder.data.model.NpcMeeting
 import pl.pelotasplus.eyeofbeholder.data.model.PartyState
 import pl.pelotasplus.eyeofbeholder.data.model.PlayField
@@ -79,6 +87,7 @@ class Eob1MeetingsTest {
         square: Location,
         stage: RecordingStage,
         from: GameState = GameState(party = PartyState(square, Direction.NORTH)),
+        dice: Dice = Dice.random,
     ): GameState = runBlocking {
         val inf = level(number)
         LevelScriptRunner(
@@ -86,6 +95,7 @@ class Eob1MeetingsTest {
             level = number,
             kinds = inf.subLevels.first().monsters,
             itemTypes = types,
+            dice = dice,
             game = game,
         ).onEvent(
             triggers = inf.triggers,
@@ -289,9 +299,12 @@ class Eob1MeetingsTest {
     }
 
     /** Bones worth one more than the number he is met by: his own. */
-    private fun GameState.carryingTaghorsBones(slot: Int): GameState {
+    private fun GameState.carryingTaghorsBones(slot: Int): GameState = carryingBonesOf(Eob1Npc.TAGHOR, slot)
+
+    /** Bones know whose they are by that person's number plus one. */
+    private fun GameState.carryingBonesOf(whose: Eob1Npc, slot: Int): GameState {
         val made = itemCopiedToCarry(ItemIndex(BONES_TEMPLATE))!!
-        val bones = made.world.items[made.slot.value].copy(value = Eob1Npc.TAGHOR.ordinal + 1)
+        val bones = made.world.items[made.slot.value].copy(value = whose.ordinal + 1)
         val who = made.world.champions[slot]
         val pack = who.carrying.toMutableList().also { it[it.indexOfFirst { item -> !item.isSomething }] = made.slot }
         return made.world.copy(
@@ -885,6 +898,272 @@ class Eob1MeetingsTest {
         val (_, stage) = metArmun(1, 1, 1, 2, 1, 1, 1, from = beforeArmun.withKeirgar())
 
         assertEquals(listOf(3, 4, 6, 7, 30, 25, 26), stage.questions.map { it.textId?.number })
+    }
+
+    // --- The dwarven cleric, on the fifth floor --------------------------------------
+
+    private val clericsSquare = Location(19, 7)
+    private val cleric = MetFigure(OUTTAKE, SheetBox(152, 0, 40, 56), middle = 88, feet = 104)
+    private val clericBesideTheRaised = MetFigure(OUTTAKE, SheetBox(152, 0, 40, 56), middle = 60, feet = 104)
+
+    private val highest = Dice { times, pips, modifier -> times * pips + modifier }
+    private val lowest = Dice { times, _, modifier -> times + modifier }
+
+    private fun GameState.questUnderWay() = globalFlagSet(FlagBit(16))
+
+    private fun metCleric(vararg answers: Int, from: GameState, dice: Dice = highest): Pair<GameState, RecordingStage> {
+        val stage = RecordingStage(answers.toList())
+        return walkedOnto(5, clericsSquare, stage, from.copy(party = PartyState(clericsSquare, Direction.WEST)), dice) to stage
+    }
+
+    private fun GameState.hurt(slot: Int, to: Int) =
+        withChampion(PartySlot(slot)) { it.copy(hitPoints = it.hitPoints.copy(current = to)) }
+
+    private fun GameState.hp(slot: Int) = champions[slot].hitPoints.current
+
+    private fun GameState.mostOf(slot: Int, healed: Int) = minOf(hp(slot) + healed, champions[slot].hitPoints.max)
+
+    @Test
+    fun `before the quest the cleric only says a word, turned to face him`() {
+        val (after, stage) = metCleric(1, from = party)
+
+        val said = stage.questions.single()
+        assertEquals(DialogueTextId(24), said.textId)
+        assertTrue(said.waitsToBeRead)
+        assertEquals(listOf(cleric), said.figures)
+        assertEquals(Direction.NORTH, after.party.facing)
+        assertFalse(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `once he has helped he says he is resting`() {
+        val (_, stage) = metCleric(1, from = party.questUnderWay().globalFlagSet(FlagBit(17)))
+
+        val said = stage.questions.single()
+        assertEquals(DialogueTextId(11), said.textId)
+        assertTrue(said.waitsToBeRead)
+    }
+
+    @Test
+    fun `with nobody to raise he offers healing alone, and leaving asks nothing of him`() {
+        val before = party.questUnderWay()
+        val (after, stage) = metCleric(2, from = before)
+
+        val offer = stage.questions.single()
+        assertEquals(DialogueTextId(9), offer.textId)
+        assertEquals(listOf("Heal Party", "Leave"), offer.words)
+        assertEquals(listOf(cleric), offer.figures)
+        assertEquals(before.champions, after.champions)
+        assertFalse(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `healing cures and mends the living, passing the dead and the stone`() {
+        val held = PartySlot(1)
+        val before = partyOfSix.questUnderWay()
+            .hurt(0, to = 1)
+            .withChampion(held) { it.poisoned(true).paralysed(true) }
+            .hurt(2, to = Champion.BEYOND_RAISING).withChampion(PartySlot(2)) { it.poisoned(true) }
+            .hurt(3, to = 1).withChampion(PartySlot(3)) { it.turnedToStone() }
+            .hurt(4, to = -5)
+            .hurt(5, to = 1)
+            .let {
+                it.copy(
+                    holding = listOf(Holding(held, WhatABlowLeaves.PARALYSIS, ticksLeft = 100)),
+                    running = SpellsRunning(listOf(RunningSpell(Spell.SLOW_POISON, castBy = PartySlot(0), ticksLeft = 100, on = held))),
+                )
+            }
+
+        val (after, _) = metCleric(1, from = before, dice = highest)
+
+        // five may be mended, each by 1d8+9 at most 17
+        assertEquals(before.mostOf(0, 17), after.hp(0))
+        assertFalse(after.champions[1].poisoned)
+        assertFalse(after.champions[1].paralysed)
+        assertEquals(emptyList(), after.holding)
+        assertFalse(after.running.isOn(Spell.SLOW_POISON, held))
+        assertEquals(before.hp(1), after.hp(1))
+        assertEquals(before.champions[2], after.champions[2])
+        assertEquals(before.champions[3], after.champions[3])
+        assertEquals(before.mostOf(4, 17), after.hp(4))
+        assertEquals(before.mostOf(5, 17), after.hp(5))
+        assertTrue(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `healing stops once as many as it allows are mended`() {
+        val before = (0..5).fold(partyOfSix.questUnderWay()) { world, slot ->
+            world.hurt(slot, to = 1).withChampion(PartySlot(slot)) { it.poisoned(true) }
+        }
+
+        val (after, _) = metCleric(1, from = before, dice = lowest)
+
+        // three, each by 10
+        (0..2).forEach { slot ->
+            assertEquals(before.mostOf(slot, 10), after.hp(slot))
+            assertFalse(after.champions[slot].poisoned)
+        }
+        (3..5).forEach { slot ->
+            assertEquals(1, after.hp(slot))
+            assertTrue(after.champions[slot].poisoned)
+        }
+    }
+
+    @Test
+    fun `the dead are raised whole`() {
+        val before = partyOfSix.questUnderWay().hurt(2, to = Champion.BEYOND_RAISING)
+
+        val (after, stage) = metCleric(2, 1, from = before)
+
+        assertEquals(listOf("Heal Party", "Resurrect Dead", "Leave"), stage.questions[0].words)
+        val which = stage.questions[1]
+        assertEquals(null, which.textId)
+        assertEquals("Which should be resurrected?", which.spoken)
+        assertEquals(listOf(before.champions[2].name), which.words)
+        assertEquals(listOf(cleric), which.figures)
+        assertEquals(before.champions[2].hitPoints.max, after.hp(2))
+        assertTrue(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `bones are raised into somebody who is asked to join`() {
+        val before = party.questUnderWay().carryingBonesOf(Eob1Npc.ANYA, slot = 0)
+
+        val (after, stage) = metCleric(2, 1, 1, 1, from = before)
+
+        assertEquals(listOf(9, null, 32, null), stage.questions.map { it.textId?.number })
+        assertEquals(listOf("Anya"), stage.questions[1].words)
+        val asked = stage.questions[2]
+        assertEquals(listOf(NpcMeeting.YES, NpcMeeting.NO), asked.words)
+        assertEquals(
+            listOf(
+                clericBesideTheRaised,
+                MetFigure(OUTTAKE, SheetBox(88, 72, 40, 64), middle = 116, feet = 104),
+                MetFigure(OUTTAKE, SheetBox(96, 136, 24, 24), middle = 116, feet = 52),
+            ),
+            asked.figures,
+        )
+        assertEquals("Anya joins the party.", stage.questions[3].spoken)
+        assertTrue(stage.questions[3].waitsToBeRead)
+        assertTrue(after.champions.any { it.inTheParty && it.name == "Anya" })
+        assertEquals(emptyList(), after.bonesCarried)
+        assertTrue(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `turned down, the raised walk off and their bones are gone`() {
+        val before = party.questUnderWay().carryingBonesOf(Eob1Npc.ANYA, slot = 0)
+
+        val (after, stage) = metCleric(2, 1, 2, 1, from = before)
+
+        assertEquals(listOf(9, null, 32, 33), stage.questions.map { it.textId?.number })
+        assertTrue(stage.questions.last().waitsToBeRead)
+        assertTrue(after.champions.none { it.name == "Anya" })
+        assertEquals(emptyList(), after.bonesCarried)
+        assertTrue(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `the dead come first, then bones, and Taghor's are never offered`() {
+        val before = partyOfSix.questUnderWay()
+            .hurt(1, to = Champion.BEYOND_RAISING)
+            .carryingBonesOf(Eob1Npc.TAGHOR, slot = 0)
+            .carryingBonesOf(Eob1Npc.TYRRA, slot = 0)
+
+        val (_, stage) = metCleric(2, 2, 2, 1, from = before)
+
+        assertEquals(listOf(before.champions[1].name, "Tyrra"), stage.questions[1].words)
+        val asked = stage.questions[2]
+        assertEquals(DialogueTextId(40), asked.textId)
+        assertEquals(
+            listOf(
+                clericBesideTheRaised,
+                MetFigure(OUTTAKE, SheetBox(88, 72, 40, 64), middle = 116, feet = 104),
+                MetFigure(OUTTAKE, SheetBox(144, 136, 24, 24), middle = 116, feet = 52),
+            ),
+            asked.figures,
+        )
+        assertEquals(DialogueTextId(41), stage.questions[3].textId)
+    }
+
+    @Test
+    fun `a full party drops somebody for the raised, who stays in view while they choose`() {
+        val before = partyOfSix.questUnderWay().carryingBonesOf(Eob1Npc.ANYA, slot = 0)
+        val dropped = before.champions[5].name
+
+        val (after, stage) = metCleric(2, 1, 1, 1, 6, from = before)
+
+        val whoGoes = stage.questions[4]
+        assertEquals(NpcMeeting.ONLY_SIX, whoGoes.spoken)
+        assertEquals(stage.questions[2].figures, whoGoes.figures)
+        assertTrue(after.champions.any { it.inTheParty && it.name == "Anya" })
+        assertTrue(after.champions.none { it.inTheParty && it.name == dropped })
+        assertEquals(emptyList(), after.bonesCarried)
+    }
+
+    @Test
+    fun `a full party that keeps its six loses the raised, bones and all`() {
+        val before = partyOfSix.questUnderWay().carryingBonesOf(Eob1Npc.ANYA, slot = 0)
+
+        val (after, _) = metCleric(2, 1, 1, 1, 7, from = before)
+
+        assertEquals(before.champions.map { it.name }, after.champions.map { it.name })
+        assertEquals(emptyList(), after.bonesCarried)
+        assertTrue(after.isGlobalFlagSet(FlagBit(17)))
+    }
+
+    @Test
+    fun `each of the six is raised as their own body and head`() {
+        val body = mapOf(8 to SheetBox(48, 72, 40, 64), 9 to SheetBox(88, 72, 40, 64), 10 to SheetBox(128, 72, 40, 48))
+        val head = (11..16).associateWith { SheetBox(48 + (it - 11) * 24, 136, 24, 24) }
+        val expected = listOf(
+            Eob1Npc.ANYA to Triple(9, 13, 52),
+            Eob1Npc.BEOHRAM to Triple(8, 11, 49),
+            Eob1Npc.KIRATH to Triple(8, 12, 49),
+            Eob1Npc.ILERIA to Triple(9, 14, 52),
+            Eob1Npc.TYRRA to Triple(9, 15, 52),
+            Eob1Npc.TOD_UPHILL to Triple(10, 16, 69),
+        )
+        expected.forEach { (who, shape) ->
+            val (_, stage) = metCleric(2, 1, 2, 1, from = party.questUnderWay().carryingBonesOf(who, slot = 0))
+
+            val asked = stage.questions[2]
+            assertEquals(DialogueTextId(32 + 2 * who.ordinal), asked.textId, who.name)
+            assertEquals(
+                listOf(
+                    clericBesideTheRaised,
+                    MetFigure(OUTTAKE, body.getValue(shape.first), middle = 116, feet = 104),
+                    MetFigure(OUTTAKE, head.getValue(shape.second), middle = 116, feet = shape.third),
+                ),
+                asked.figures,
+                who.name,
+            )
+        }
+    }
+
+    @Test
+    fun `bones in the hand are offered after those in packs, and go when raised`() {
+        val made = party.questUnderWay().carryingBonesOf(Eob1Npc.TYRRA, slot = 0).itemCopiedToCarry(ItemIndex(BONES_TEMPLATE))!!
+        val before = made.world.copy(
+            items = made.world.items.toMutableList().also { it[made.slot.value] = it[made.slot.value].copy(value = Eob1Npc.ANYA.ordinal + 1) },
+            inHand = made.slot,
+        )
+
+        val (after, stage) = metCleric(2, 2, 1, 1, from = before)
+
+        assertEquals(listOf("Tyrra", "Anya"), stage.questions[1].words)
+        assertTrue(after.champions.any { it.inTheParty && it.name == "Anya" })
+        assertEquals(listOf(NpcId(Eob1Npc.TYRRA.ordinal)), after.bonesCarried)
+    }
+
+    @Test
+    fun `no more than nine are offered`() {
+        val allDead = (0..5).fold(partyOfSix.questUnderWay()) { world, slot -> world.hurt(slot, to = Champion.BEYOND_RAISING) }
+        val before = (1..4).fold(allDead) { world, _ -> world.carryingBonesOf(Eob1Npc.ANYA, slot = 0) }
+
+        val (_, stage) = metCleric(2, 1, from = before)
+
+        assertEquals(allDead.champions.map { it.name } + List(3) { "Anya" }, stage.questions[1].words)
     }
 
     private companion object {

@@ -144,6 +144,32 @@ class Eob1ScreensGoldenTest {
             screen(meetingOn = 5 to Location(15, 10), arriving = Direction.EAST, prepared = { it.questUnderWayWithThePotion() }),
         )
 
+    /** Once the quest is under way, offering to heal the party. */
+    @Test
+    fun `the dwarven cleric met`() =
+        Goldens.check("eob1-met-cleric", screen(meetingOn = 5 to Location(19, 7), prepared = { it.globalFlagSet(FlagBit(16)) }))
+
+    /** Anya raised from the bones the party carried, beside the cleric, and asked to join. */
+    @Test
+    fun `Anya raised by the cleric`() =
+        Goldens.check(
+            "eob1-met-cleric-anya",
+            screen(
+                meetingOn = 5 to Location(19, 7),
+                prepared = { it.globalFlagSet(FlagBit(16)).carryingAnyasBones() },
+                answered = listOf(2, 1),
+            ),
+        )
+
+    /** Bones know whose they are by that person's number plus one; entry 33 is a pile to copy. */
+    private fun GameState.carryingAnyasBones(): GameState {
+        val made = itemCopiedToCarry(ItemIndex(33))!!
+        val bones = made.world.items.toMutableList().also { it[made.slot.value] = it[made.slot.value].copy(value = Eob1Npc.ANYA.ordinal + 1) }
+        val who = made.world.champions[0]
+        val pack = who.carrying.toMutableList().also { it[it.indexOfFirst { item -> !item.isSomething }] = made.slot }
+        return made.world.copy(items = bones, champions = made.world.champions.toMutableList().also { it[0] = who.copy(carrying = pack) })
+    }
+
     private val HEALING_POTION = ItemTypeId(6)
 
     private fun GameState.questUnderWayWithThePotion(): GameState {
@@ -165,6 +191,7 @@ class Eob1ScreensGoldenTest {
         meetingOn: Pair<Int, Location>? = null,
         arriving: Direction = Direction.NORTH,
         prepared: (GameState) -> GameState = { it },
+        answered: List<Int> = emptyList(),
     ): BufferedImage = runBlocking {
         val game = GameTitle.EOB1
         val resources = ResourceRepositoryImpl(game)
@@ -205,7 +232,7 @@ class Eob1ScreensGoldenTest {
         val font = fonts.loadFont("FONT6.FNT").getOrThrow()
 
         val met = meetingOn?.let { (level, square) ->
-            val stage = RecordingStage()
+            val stage = RecordingStage(answered)
             LevelScriptRunner(inf.script, level = level, kinds = sublevel.monsters, itemTypes = types, game = game).onEvent(
                 triggers = inf.triggers,
                 event = ScriptEvent.PARTY_ENTERED,
@@ -213,9 +240,9 @@ class Eob1ScreensGoldenTest {
                 stage = stage,
                 at = square,
             )
-            val asked = stage.beats.indexOfFirst { it is RecordingStage.Beat.Asked }
+            val asked = stage.beats.withIndex().filter { it.value is RecordingStage.Beat.Asked }[answered.size].index
             val world = stage.beats.take(asked).filterIsInstance<RecordingStage.Beat.Shown>().last().world
-            val question = stage.questions.first()
+            val question = stage.questions[answered.size]
             val figures = question.figures.map { it.drawnFrom(cps.loadCps(it.sheet).getOrThrow()) }
             val said = DialogueTextRepositoryImpl(resources).text(question.textId!!).getOrThrow().pages.joinToString("\n")
             val pages = DialogueScene.boxfulsLeft(

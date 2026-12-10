@@ -9,9 +9,9 @@ package pl.pelotasplus.eyeofbeholder.data.model
  */
 internal object Eob1Meetings {
 
-    /** Putting somebody met into the party, room made for them first. */
+    /** Putting somebody met into the party, room made for them first while [figures] stay in view. */
     fun interface Joining {
-        suspend fun join(world: GameState, who: Eob1Npc): GameState
+        suspend fun join(world: GameState, who: Eob1Npc, figures: List<MetFigure>): GameState
     }
 
     class Floor(val level: Int, val dice: Dice, val types: ItemTypes?)
@@ -43,6 +43,31 @@ internal object Eob1Meetings {
         suspend fun asks(text: DialogueTextId, words: List<String>, vararg figures: MetFigure): Int =
             stage.ask(question(text, words, figures.toList(), waitsToBeRead = false)).number - 1
 
+        suspend fun asks(spoken: String, words: List<String>, vararg figures: MetFigure): Int =
+            stage.ask(question(null, words, figures.toList(), waitsToBeRead = false, spoken = spoken)).number - 1
+
+        /**
+         * Somebody raised from their bones, who stands beside the cleric and
+         * is asked to join. Their bones are gone before the question, so
+         * turning them down loses them.
+         */
+        suspend fun raisedFromBones(world: GameState, who: Eob1Npc): GameState {
+            val n = who.ordinal
+            val beside = arrayOf(
+                standing(CLERIC, middle = LEFT_OF_TWO),
+                standing(RAISED_BODY[n], middle = RIGHT_OF_TWO),
+                standing(RAISED_HEAD[n], middle = RIGHT_OF_TWO, feet = RAISED_HEAD_FEET[n]),
+            )
+            val left = world.withoutBonesOf(NpcId(n))
+            val yes = asks(DialogueTextId(32 + 2 * n), listOf(NpcMeeting.YES, NpcMeeting.NO), *beside) == 0
+            if (!yes) {
+                reads(DialogueTextId(33 + 2 * n), *beside)
+                return left
+            }
+            reads("${who.calledIt} joins the party.", *beside)
+            return joining.join(left, who, beside.toList())
+        }
+
         suspend fun offeredAPlace(
             world: GameState,
             who: Eob1Npc,
@@ -53,7 +78,7 @@ internal object Eob1Meetings {
         ): GameState {
             val yes = asks(asks, listOf(NpcMeeting.YES, NpcMeeting.NO), *figures) == 0
             reads(if (yes) agreed else refused, *figures)
-            return if (yes) joining.join(world, who) else world
+            return if (yes) joining.join(world, who, figures.toList()) else world
         }
 
         private fun question(
@@ -145,7 +170,7 @@ internal object Eob1Meetings {
             if (!world.isGlobalFlagSet(KING_WOKEN)) {
                 val relieved = world.partyRelievedOf(HEALING_POTION, GameState.ANYTHING)
                 if (relieved != world) {
-                    reads(DialogueTextId(28), standing(ARMUN, middle = BESIDE_THE_KING), standing(THE_KING_AWAKE, middle = THE_KING))
+                    reads(DialogueTextId(28), standing(ARMUN, middle = LEFT_OF_TWO), standing(THE_KING_AWAKE, middle = RIGHT_OF_TWO))
                     world = given(relieved, WAND_OF_SLIVIAS).globalFlagSet(KING_WOKEN)
                     answered = true
                 }
@@ -153,6 +178,33 @@ internal object Eob1Meetings {
 
             if (!answered) reads(GOOD_LUCK, armun)
             world
+        },
+        // Helps once, and only once the quest is under way.
+        NpcId(2) to { state ->
+            val cleric = standing(CLERIC)
+            when {
+                !state.isGlobalFlagSet(QUEST_ACCEPTED) -> state.also { reads(DialogueTextId(24), cleric) }
+                state.isGlobalFlagSet(CLERIC_HELPED) -> state.also { reads(DialogueTextId(11), cleric) }
+                else -> {
+                    val raisable = state.raisable()
+                    val choice = if (raisable.isEmpty()) {
+                        if (asks(DialogueTextId(9), HEAL_OR_LEAVE, cleric) == 0) ClericAsked.HEAL else ClericAsked.LEAVE
+                    } else {
+                        ClericAsked.entries[asks(DialogueTextId(9), HEAL_RAISE_OR_LEAVE, cleric)]
+                    }
+                    when (choice) {
+                        ClericAsked.HEAL -> state.healedByTheCleric(floor.dice).globalFlagSet(CLERIC_HELPED)
+                        ClericAsked.RAISE -> when (val chosen = raisable.getOrNull(asks(WHICH_RAISED, raisable.map { it.name }, cleric))) {
+                            is Raisable.Dead -> state.withChampion(chosen.slot) {
+                                it.copy(hitPoints = it.hitPoints.copy(current = it.hitPoints.max))
+                            }
+                            is Raisable.Bones -> raisedFromBones(state, chosen.who)
+                            null -> state
+                        }.globalFlagSet(CLERIC_HELPED)
+                        ClericAsked.LEAVE -> state
+                    }
+                }
+            }
         },
         // Attacking sets everything on the floor that was waiting to see
         // straying, drow or not. Bribing with nothing leaves them to be met again.
@@ -215,10 +267,67 @@ internal object Eob1Meetings {
         },
     )
 
+    private sealed interface Raisable {
+        val name: String
+
+        data class Dead(val slot: PartySlot, override val name: String) : Raisable
+
+        data class Bones(val who: Eob1Npc) : Raisable {
+            override val name: String get() = who.calledIt
+        }
+    }
+
+    /** The dead among the party, then whoever's bones they carry, nine at most. */
+    private fun GameState.raisable(): List<Raisable> {
+        val dead = champions.withIndex()
+            .filter { (_, who) -> who.inTheParty && who.deadForGood }
+            .map { (slot, who) -> Raisable.Dead(PartySlot(slot), who.name) }
+        val bones = bonesCarried
+            .mapNotNull { whose -> Eob1Npc.of(whose)?.takeIf { it.ordinal < RAISED_BODY.size } }
+            .map(Raisable::Bones)
+        return (dead + bones).take(MOST_OFFERED)
+    }
+
+    /**
+     * Up to 1d3+2 of the hurt mended by 1d8+9 each, in party order. Everyone
+     * living passed on the way is freed of poison and of being held, hurt or
+     * not; the dead and the stone are passed over.
+     */
+    private fun GameState.healedByTheCleric(dice: Dice): GameState {
+        var left = dice.roll(1, 3, 2)
+        var world = this
+        for (index in champions.indices) {
+            if (left == 0) break
+            val who = world.champions[index]
+            if (!who.inTheParty || who.deadForGood || who.petrified) continue
+
+            val slot = PartySlot(index)
+            world = world.championPoisoned(slot, false).poisonNoLongerSlowed(slot).withChampion(slot) { it.paralysed(false) }
+            world = world.copy(holding = world.holding.filterNot { it.whose == slot })
+
+            val hp = world.champions[index].hitPoints
+            if (hp.current >= hp.max) continue
+            left--
+            world = world.withChampion(slot) {
+                it.copy(hitPoints = hp.copy(current = minOf(hp.current + dice.roll(1, 8, 9), hp.max)))
+            }
+        }
+        return world
+    }
+
+    /** In the order of [HEAL_RAISE_OR_LEAVE]. */
+    private enum class ClericAsked { HEAL, RAISE, LEAVE }
+
+    private const val MOST_OFFERED = 9
+    private val HEAL_OR_LEAVE = listOf("Heal Party", "Leave")
+    private val HEAL_RAISE_OR_LEAVE = listOf("Heal Party", "Resurrect Dead", "Leave")
+    private const val WHICH_RAISED = "Which should be resurrected?"
+
     private val TALKED_TO_TAGHOR = FlagBit(13)
     private val TAGHOR_TENDED = FlagBit(14)
     private val OFFER_HEARD = FlagBit(15)
     private val QUEST_ACCEPTED = FlagBit(16)
+    private val CLERIC_HELPED = FlagBit(17)
     private val PRINCE_WELCOMED = FlagBit(19)
     private val KING_WOKEN = FlagBit(20)
     private val SHINDIA_TO_BE_FOUGHT = FlagBit(21)
@@ -256,8 +365,18 @@ internal object Eob1Meetings {
     private const val MIDDLE = 88
     private const val FLOOR = 104
     private const val FLOATING = 88
-    private const val BESIDE_THE_KING = 60
-    private const val THE_KING = 116
+    private const val LEFT_OF_TWO = 60
+    private const val RIGHT_OF_TWO = 116
+
+    /**
+     * Who is raised from bones, as a body and a head, by the number of whose
+     * they are. Data, like [SHAPES]: a head's feet that are off show as a
+     * head floating loose of its shoulders.
+     */
+    private val RAISED_BODY = listOf(9, 8, 8, 9, 9, 10)
+    private val RAISED_HEAD = listOf(13, 11, 12, 14, 15, 16)
+    private val RAISED_HEAD_FEET = listOf(52, 49, 49, 52, 52, 69)
+    private const val CLERIC = 3
 
     private const val ARMUN = 0
     private const val WOUNDED_DWARF = 2
