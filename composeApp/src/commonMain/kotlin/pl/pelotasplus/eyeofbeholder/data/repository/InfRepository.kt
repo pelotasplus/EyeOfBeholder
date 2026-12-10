@@ -328,7 +328,7 @@ class InfRepositoryImpl(
             stepsUntilScriptCall = stepsUntilScriptCall,
             monsters = Eob1MonsterKinds.all,
             monsterGfx = sheets,
-            sound = "",
+            sound = EOB1_SOUND_BANK,
             doors = eob1Doors(doorHeader, cpsRepository.loadCps(EOB1_DOOR_SHEET).getOrThrow()),
             decorations = decorations,
             doorGeometry = eob1DoorGeometry(levelNumber),
@@ -896,6 +896,9 @@ class InfRepositoryImpl(
         const val EOB1_NO_DOOR = 0xFF
         const val EOB1_DOOR_SIZES = 3
         const val EOB1_DOOR_SHEET = "DOOR.CPS"
+
+        /** The first game's levels name no bank: one plays throughout. */
+        const val EOB1_SOUND_BANK = "ADLIB"
         const val EOB1_EVERY_SO_MANY_TICKS = 0b01
         const val EOB1_EVERY_SO_MANY_STEPS = 0b10
         const val EOB1_MONSTER_SHEETS = 2
