@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.experimental.categories.Category
 import pl.pelotasplus.eyeofbeholder.NeedsGameData
 import pl.pelotasplus.eyeofbeholder.data.model.DialogueTextId
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.repository.DialogueTextRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
 import kotlin.test.Test
@@ -28,9 +29,18 @@ class DialogueTextTest {
             "first page should stop at the question, ends '${pages[0].takeLast(30)}'",
         )
         assertTrue(
-            pages[1].startsWith("Joril looks quizzically"),
+            pages[1].startsWith("     Joril looks quizzically"),
             "second page should start with the answer, starts '${pages[1].take(30)}'",
         )
+    }
+
+    /** A text opens indented, like each paragraph after it. */
+    @Test
+    fun `the first line keeps its indent`() {
+        val ending = runBlocking {
+            DialogueTextRepositoryImpl(ResourceRepositoryImpl(GameTitle.EOB1)).text(DialogueTextId(51)).getOrThrow()
+        }
+        assertTrue(ending.first.startsWith("   As the party picks"), "starts '${ending.first.take(30)}'")
     }
 
     @Test
@@ -47,7 +57,7 @@ class DialogueTextTest {
         val pages = text(23).pages
 
         assertTrue(
-            pages[0].startsWith("\"We have come from Waterdeep"),
+            pages[0].startsWith("    \"We have come from Waterdeep"),
             "first page starts '${pages[0].take(30)}'",
         )
         pages.forEach { page ->

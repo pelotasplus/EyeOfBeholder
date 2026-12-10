@@ -69,9 +69,9 @@ class DialogueTextRepositoryImpl(
         }
         pages += page.toString()
 
-        // trimmed at the ends only: the four leading spaces indent a page's
+        // trimmed at the end only: the spaces a text opens with indent its
         // first line, and the doubled ones space out its sentences
-        DialogueText(pages.map { it.trim() }).also {
+        DialogueText(pages.map { it.trimEnd() }).also {
             Logger.d(TAG) { "Dialogue text $id: ${it.pages}" }
         }
     }

@@ -117,7 +117,7 @@ class ReadingAParchmentTest {
         val text = DialogueTextRepositoryImpl(resources).text(written.page).getOrThrow()
 
         assertTrue(
-            text.first.startsWith("Direct all travelers to Darkmoon"),
+            text.first.trimStart().startsWith("Direct all travelers to Darkmoon"),
             "read '${text.first}'",
         )
     }

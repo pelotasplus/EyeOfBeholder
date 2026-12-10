@@ -143,7 +143,7 @@ class Eob1MeetingsTest {
     @Test
     fun `his piece is the one about the wand`() = runBlocking {
         val speech = DialogueTextRepositoryImpl(resources).text(DialogueTextId(21)).getOrThrow()
-        assertTrue(speech.first.startsWith("You interrupt a dark-robed figure"), speech.first)
+        assertTrue(speech.first.trimStart().startsWith("You interrupt a dark-robed figure"), speech.first)
     }
 
     @Test
