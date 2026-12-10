@@ -23,6 +23,10 @@ class GameChoice(private val koin: Koin, private val agentLink: AgentLink) {
 
     private var loaded: Module? = null
 
+    init {
+        agentLink.offerGames(::choose)
+    }
+
     fun choose(game: GameTitle) {
         loaded?.let { koin.unloadModules(listOf(it)) }
         loaded = gameDataModule(game).also { koin.loadModules(listOf(it)) }
@@ -34,7 +38,7 @@ class GameChoice(private val koin: Koin, private val agentLink: AgentLink) {
     fun leave() {
         loaded?.let { koin.unloadModules(listOf(it)) }
         loaded = null
-        agentLink.detach()
+        agentLink.playing(null)
         _chosen.value = null
     }
 }

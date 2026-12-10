@@ -16,9 +16,11 @@ to keep it working.
   `pl.pelotasplus.eyeofbeholder.MainKt` before relaunching, or the old build
   keeps answering.
 - `list_games` names which game each connection is playing, "Eye of the
-  Beholder" or "Eye of the Beholder II". Going to the Main menu (bottom of
-  the Debug menu) and picking the other game drops the connection and calls
-  again under the new name.
+  Beholder" or "Eye of the Beholder II", or "the start screen" before one is
+  chosen. There `observe` names the two games and `act choose` picks one by
+  its title, as a person clicks it. Choosing, or going to the Main menu
+  (bottom of the Debug menu), drops the connection and calls again under the
+  new name.
 - Tools: `list_games`, `observe`, `frame`, `act`, `wait`, `release`, and the
   batches below.
 - **The game stands still between your calls.** It runs only during `wait`.

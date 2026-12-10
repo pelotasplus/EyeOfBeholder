@@ -250,7 +250,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
 
         const val INSTRUCTIONS =
             "Plays Eye of the Beholder or Eye of the Beholder II, the recreation, through a game that has connected to this server; " +
-                "list_games says which of the two each one is. " +
+                "list_games says which of the two each one is, or that it is still at the start screen: there observe names " +
+                "the two games and act choose picks one by its name, and the game then connects again under that name. " +
                 "The game stands still between your actions while you act; it runs only when you call wait. " +
                 "Look with observe (what the party can see and know, in words) and frame (the screen as a 320x200 picture). " +
                 "Act with act. Many actions take a moment in the game: after a step, wait about 250 ms before the next one; " +
@@ -351,7 +352,7 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         "{type: throw, side: LEFT|RIGHT} (what is on the pointer), " +
                         "{type: touch_wall} (work what is on the wall ahead — button, lever, niche, keyhole, mouth — with the pointer or an empty hand), " +
                         "{type: camp}, " +
-                        "{type: choose, label} (a line of the open menu by its words — a spell in a memorize list by its name, a champion asked for by theirs), " +
+                        "{type: choose, label} (a line of the open menu by its words — a spell in a memorize list by its name, a champion asked for by theirs, a game on the start screen by its title), " +
                         "{type: answer, button: 0..} (a dialogue button), " +
                         "{type: cast_on, champion}, {type: book_tab, page: 0-5}, {type: book_line, line: 0-5} (casts it), " +
                         "{type: book_scroll, down: true|false} (the other half of the page, when the book says canScroll), {type: book_abort}, " +

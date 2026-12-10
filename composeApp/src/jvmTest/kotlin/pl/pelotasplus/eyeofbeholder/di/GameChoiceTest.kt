@@ -41,6 +41,27 @@ class GameChoiceTest {
         assertNull(koin.get<GameChoice>().chosen.value)
 
     @Test
+    fun `the agent chooses a game from the start screen`() = runBlocking {
+        val choice = koin.get<GameChoice>()
+
+        val response = koin.get<AgentLink>()
+            .respond("""{"id":1,"method":"act","params":{"action":{"type":"choose","label":"Eye of the Beholder"}}}""")
+        response.afterwards?.invoke()
+
+        assertEquals(GameTitle.EOB1, choice.chosen.value)
+    }
+
+    @Test
+    fun `leaving for the main menu puts the agent at the start screen`() {
+        val choice = koin.get<GameChoice>()
+        choice.choose(GameTitle.EOB1)
+
+        choice.leave()
+
+        assertTrue("the start screen" in koin.get<AgentLink>().hello())
+    }
+
+    @Test
     fun `an unknown name is nothing asked for`() {
         assertNull(GameTitle.fromName("eob3"))
         assertNull(GameTitle.fromName(null))
@@ -96,10 +117,10 @@ class GameChoiceTest {
 
         choice.leave()
 
-        assertTrue("the game is not ready" in koin.get<AgentLink>().answer("""{"id":1,"method":"observe"}"""))
+        val answer = koin.get<AgentLink>().answer("""{"id":1,"method":"observe"}""")
+        assertTrue("startScreen" in answer, answer)
     }
 
-    // picking the same game again does not reconnect, so nothing else would
     @Test
     fun `a game the agent held still runs on its own once left`() {
         val choice = koin.get<GameChoice>()

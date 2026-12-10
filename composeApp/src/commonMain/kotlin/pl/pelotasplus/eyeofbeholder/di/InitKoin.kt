@@ -18,5 +18,8 @@ fun initKoin(config: KoinAppDeclaration? = null) {
             sharedFeaturesViewConeDebugModule,
         )
     }
-    gameAskedForAtLaunch()?.let { app.koin.get<GameChoice>().choose(it) }
+    // Made now rather than when the start screen is drawn, so an agent
+    // calling at launch is offered the games.
+    val choice = app.koin.get<GameChoice>()
+    gameAskedForAtLaunch()?.let(choice::choose)
 }

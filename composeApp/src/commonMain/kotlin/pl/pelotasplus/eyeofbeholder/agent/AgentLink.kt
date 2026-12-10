@@ -7,6 +7,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +23,7 @@ import kotlin.concurrent.Volatile
 import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -68,7 +71,9 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
     private var game: Game? = null
 
     @Volatile
-    private var title: GameTitle = GameTitle.EOB2
+    private var title: GameTitle? = null
+    // switched from the launching thread and from the main one
+    @Volatile
     private var calling: Job? = null
 
     /** Lives as long as the game does, which is longer than whatever switched the link on. */
@@ -116,10 +121,13 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         }
         // The call being dropped says so as it goes; that must land before
         // the new one connects, or it would mark the new one gone.
-        calling = scope.launch {
+        // Kept before it starts, so a switch it brings about at once finds it to cancel.
+        val next = scope.launch(start = CoroutineStart.LAZY) {
             before?.join()
             keepCalling()
         }
+        calling = next
+        next.start()
     }
 
     private suspend fun keepCalling() {
@@ -133,7 +141,13 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
                         send(Frame.Text(hello()))
                         for (frame in incoming) {
                             if (frame !is Frame.Text) continue
-                            send(Frame.Text(answer(frame.readText())))
+                            val response = respond(frame.readText())
+                            send(Frame.Text(response.text))
+                            response.afterwards?.let {
+                                // sent is only queued; out on the wire before the link is dropped
+                                flush()
+                                onMain(it)
+                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -158,9 +172,13 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
     /**
      * The server learns the game's name only from the hello, so a switch
      * while connected calls again rather than leave it naming the other one.
+     * None is the start screen.
      */
-    fun playing(game: GameTitle) {
-        if (title == game) return
+    fun playing(game: GameTitle?) {
+        if (title == game) {
+            if (game == null) detach()
+            return
+        }
         title = game
         // The play field left behind answers nothing; the new one attaches
         // once it is built.
@@ -169,18 +187,75 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
     }
 
     internal fun hello(): String = buildJsonObject {
-        put("hello", buildJsonObject { put("game", title.title) })
+        put("hello", buildJsonObject { put("game", title?.title ?: THE_START_SCREEN) })
     }.toString()
+
+    @Volatile
+    private var startScreen: ((GameTitle) -> Unit)? = null
+
+    fun offerGames(choose: (GameTitle) -> Unit) {
+        startScreen = choose
+    }
+
+    /**
+     * The answer to send, and what to do once it has gone: a game chosen
+     * reconnects the link under its own name, which would drop the answer
+     * on the way.
+     */
+    internal class Response(val text: String, val afterwards: (() -> Unit)? = null)
+
+    internal suspend fun answer(request: String): String = respond(request).text
 
     /** A request — `{"id", "method", "params"}` — and its answer, `{"id", "result"}` or `{"id", "error"}`. */
     @OptIn(ExperimentalEncodingApi::class)
-    internal suspend fun answer(request: String): String {
+    internal suspend fun respond(request: String): Response {
         val asked = runCatching { json.parseToJsonElement(request).jsonObject }.getOrNull()
-            ?: return reply(JsonNull, error = "not a request")
+            ?: return Response(reply(JsonNull, error = "not a request"))
         val id = asked["id"] ?: JsonNull
         val params = asked["params"] as? JsonObject ?: JsonObject(emptyMap())
-        val game = game ?: return reply(id, error = "the game is not ready")
+        val method = (asked["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val game = game ?: return atTheStartScreen(id, method, params)
+            ?: Response(reply(id, error = "the game is not ready"))
+        return Response(answer(game, id, asked, params))
+    }
 
+    private suspend fun atTheStartScreen(id: JsonElement, method: String?, params: JsonObject): Response? {
+        val choose = startScreen ?: return null
+        if (title != null) return null
+        return when (method) {
+            "observe" -> Response(
+                reply(id, buildJsonObject { put("startScreen", JsonArray(GameTitle.entries.map { JsonPrimitive(it.title) })) }),
+            )
+
+            "act" -> {
+                val action = runCatching { json.decodeFromJsonElement(AgentAction.serializer(), params["action"] ?: JsonNull) }.getOrNull()
+                val game = (action as? AgentAction.Choose)?.label?.trim()
+                    ?.let { label -> GameTitle.entries.firstOrNull { it.title.equals(label, ignoreCase = true) } }
+                    ?: return Response(
+                        reply(id, buildJsonObject {
+                            put("refused", "The start screen offers ${GameTitle.entries.joinToString(" and ") { it.title }}; choose one by its name.")
+                        }),
+                    )
+                Response(reply(id, buildJsonObject { put("done", true) })) { choose(game) }
+            }
+
+            "wait" -> {
+                val ms = (params["ms"] as? JsonPrimitive)?.longOrNull ?: 0L
+                time.takeOver()
+                time.advance(ms)
+                Response(reply(id, buildJsonObject { put("waited", true) }))
+            }
+
+            "release" -> {
+                time.handBack()
+                Response(reply(id, buildJsonObject { put("released", true) }))
+            }
+
+            else -> Response(reply(id, error = ON_THE_START_SCREEN))
+        }
+    }
+
+    private suspend fun answer(game: Game, id: JsonElement, asked: JsonObject, params: JsonObject): String {
         return try {
             when (asked["method"]?.jsonPrimitive?.content) {
                 "observe" -> {
@@ -256,6 +331,9 @@ class AgentLink(private val time: AgentTime, private val port: Int = PORT) {
         private const val NOT_IN_QA =
             "QA mode is off: the agent knows only what the party know. Whoever is at the game can switch it on in the Debug menu."
         private const val TRY_AGAIN = 2_000L
+        private const val THE_START_SCREEN = "the start screen"
+        private const val ON_THE_START_SCREEN =
+            "The start screen is up: observe names the games, and act choose picks one by its name."
         private const val TAG = "AgentLink"
 
         // Empty faces and lists left out: an agent reads every character it is sent.
