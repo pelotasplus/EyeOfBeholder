@@ -241,9 +241,11 @@ class Eob1FirstStepsTest {
 
     /**
      * The kobolds' room, from 21x9 facing north: one stands on 21x8 in
-     * front. The front rank strike until it is gone. Every kobold killed on
-     * the way pays its 15 shared, and what the first one carried lies on its
-     * square: always its pocket item, and its weapon only if the dice let it.
+     * front. The front rank strike until it is gone. The kobolds share
+     * squares and the fight's clock is running, so another can step up onto
+     * 21x8 and fall there too. Every kobold killed pays its 15 shared, and
+     * what each carried lies on 21x8: always its pocket item, and its weapon
+     * only if the dice let it.
      */
     @Test
     fun `a kobold comes and is beaten`() = runBlocking {
@@ -252,7 +254,7 @@ class Eob1FirstStepsTest {
             field.opened(game.startingLevel, Location(21, 9), Direction.NORTH)
             field.until("the party") { field.viewModel.state.value.game.champions.any { it.inTheParty } }
             val before = field.viewModel.state.value.game
-            val kobold = before.monsters.single { it.location == Location(21, 8) }
+            val kobold = before.monsters.first { it.location == Location(21, 8) }
 
             field.until("the kobold on 21x8 to fall") {
                 val world = field.viewModel.state.value.game
@@ -263,17 +265,17 @@ class Eob1FirstStepsTest {
             field.waitedOut()
 
             val after = field.viewModel.state.value.game
-            val killed = before.monsters.count { was -> after.monsters.none { it.index == was.index } }
+            val fallen = before.monsters.filter { was -> after.monsters.none { it.index == was.index } }
             val standing = before.champions.filter { it.inTheParty }
             assertEquals(
-                standing.map { c -> c.levels.map { it.experience.count + killed * (KOBOLD_PAYS / standing.size / c.levels.size) } },
+                standing.map { c -> c.levels.map { it.experience.count + fallen.size * (KOBOLD_PAYS / standing.size / c.levels.size) } },
                 after.champions.filter { it.inTheParty }.map { c -> c.levels.map { it.experience.count } },
             )
 
-            val carried = listOf(kobold.pocketItem, kobold.weapon).filter { it != 0 }.map { before.items[it].type }
+            val carried = fallen.flatMap { listOf(it.pocketItem, it.weapon) }.filter { it != 0 }.map { before.items[it].type }
             val lying = after.items.filter { it.level == 1 && it.location == Location(21, 8) }.map { it.type }
-            assertTrue(lying.all { it in carried }, "found $lying where it carried $carried")
-            if (kobold.pocketItem != 0) assertTrue(before.items[kobold.pocketItem].type in lying)
+            assertTrue(lying.all { it in carried }, "found $lying where they carried $carried")
+            fallen.filter { it.pocketItem != 0 }.forEach { assertTrue(before.items[it.pocketItem].type in lying, "pocket of $it") }
         } finally {
             field.leave()
         }
