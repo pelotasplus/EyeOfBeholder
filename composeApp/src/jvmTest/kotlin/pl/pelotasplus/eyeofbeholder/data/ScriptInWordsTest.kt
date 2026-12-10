@@ -55,6 +55,21 @@ class ScriptInWordsTest {
     }
 
     /**
+     * `X Y <` asks whether Y < X. Printed in the order it is written, that is
+     * X > Y; written as X < Y it says the opposite of what the script tests.
+     */
+    @Test
+    fun `an ordering reads the way the script tests it`() {
+        fun ordered(operator: Conditional) =
+            listOf(Conditional.GetPointerItem.ItemType, Conditional.ImmediateShort(38), operator).inWords()
+
+        assertEquals("item kind > 38", ordered(Conditional.LessThan))
+        assertEquals("item kind < 38", ordered(Conditional.MoreThan))
+        assertEquals("item kind >= 38", ordered(Conditional.LessEqualsThan))
+        assertEquals("item kind <= 38", ordered(Conditional.MoreEqualsThan))
+    }
+
+    /**
      * An operator with nothing to work on is a stream this cannot fold, and
      * printing the tokens as they came beats printing a wrong expression.
      */
@@ -63,6 +78,7 @@ class ScriptInWordsTest {
         val condition = listOf(Conditional.Equals, Conditional.ImmediateShort(3))
 
         assertEquals("== 3", condition.inWords())
+        assertEquals("3 <", listOf(Conditional.ImmediateShort(3), Conditional.LessThan).inWords())
     }
 
     @Test

@@ -54,7 +54,7 @@ fun ScriptToken.inWords(): String = when (this) {
  * The bytecode pushes what it is comparing and then the comparison, so the
  * tokens are folded back the way they were written: each operator takes the
  * two answers before it and becomes one. A stream that does not balance is
- * printed as it stands rather than guessed at.
+ * printed as it stands, in the order it is written, rather than guessed at.
  */
 fun List<Conditional>.inWords(): String {
     val stack = ArrayDeque<String>()
@@ -71,10 +71,20 @@ fun List<Conditional>.inWords(): String {
         if (left == null || right == null) {
             return joinToString(" ") { it.asAnOperator() ?: it.inWords() }
         }
-        stack.addLast("$left $operator $right")
+        stack.addLast("$left ${token.betweenItsOperands() ?: operator} $right")
     }
 
     return stack.joinToString(", ")
+}
+
+// An ordering compares the operand pushed last against the one pushed first,
+// so printed in the order they were written it reads mirrored.
+private fun Conditional.betweenItsOperands(): String? = when (this) {
+    Conditional.MoreThan -> "<"
+    Conditional.MoreEqualsThan -> "<="
+    Conditional.LessThan -> ">"
+    Conditional.LessEqualsThan -> ">="
+    else -> null
 }
 
 private fun Conditional.asAnOperator(): String? = when (this) {
