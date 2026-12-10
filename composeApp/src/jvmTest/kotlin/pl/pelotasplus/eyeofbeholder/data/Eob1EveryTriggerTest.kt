@@ -24,12 +24,22 @@ import pl.pelotasplus.eyeofbeholder.data.repository.ResourceRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VcnRepositoryImpl
 import pl.pelotasplus.eyeofbeholder.data.repository.VmpRepositoryImpl
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
  * Every trigger on every floor of the first game, set off by every event it
- * answers, with the party standing on it: none may throw, and whatever is not
- * written yet must say so by name.
+ * answers, with the party standing on it facing each way in turn, since some
+ * scripts act only on a party facing one way: none may throw, and none may
+ * reach anything not written yet.
+ *
+ * The one set piece left, the finale on the twelfth floor, plays when a
+ * monster stands on the spiked square (28,17) as the party step onto (28,16);
+ * the floors here hold no monsters, so it is not reached.
+ *
+ * What it cannot see: branches behind a carried item (every portal wants a
+ * stone gem in the hand), behind flags no trigger sets on its own, and behind
+ * any answer but the first, which every question here is given.
  */
 @Category(NeedsGameData::class)
 class Eob1EveryTriggerTest {
@@ -52,11 +62,12 @@ class Eob1EveryTriggerTest {
     )
 
     @Test
-    fun `every trigger runs, and what is missing says so`() = runBlocking {
+    fun `every trigger runs, facing every way, and reaches nothing unwritten`() = runBlocking {
         val gaps = mutableSetOf<String>()
+        var where = ""
         val stage = object : ScriptStage by ScriptStage.silent() {
             override fun notImplemented(what: String) {
-                gaps += what
+                gaps += "$where: $what"
             }
 
             override suspend fun ask(question: ScriptQuestion) = DialogAnswer.forButton(0)
@@ -68,23 +79,24 @@ class Eob1EveryTriggerTest {
             val runner = LevelScriptRunner(script = inf.script, level = level, itemTypes = types, game = game)
             for (trigger in inf.triggers) {
                 for (event in ScriptEvent.entries.filter { trigger.flags.reactsTo(it) }) {
-                    val world = GameState(
-                        party = PartyState(trigger.location, Direction.NORTH),
-                        champions = party.champions,
-                        items = party.items,
-                    ).arrivingAt(level, places = emptyList(), maz = inf.subLevels.first().maz)
-                    runCatching {
-                        runner.onEvent(listOf(trigger), event, world, stage, at = trigger.location)
-                    }.onFailure { throw AssertionError("level $level ${trigger.location} on $event", it) }
-                    ran++
+                    for (facing in Direction.entries) {
+                        val world = GameState(
+                            party = PartyState(trigger.location, facing),
+                            champions = party.champions,
+                            items = party.items,
+                        ).arrivingAt(level, places = emptyList(), maz = inf.subLevels.first().maz)
+                        where = "level $level ${trigger.location} facing $facing on $event"
+                        runCatching {
+                            runner.onEvent(listOf(trigger), event, world, stage, at = trigger.location)
+                        }.onFailure { throw AssertionError(where, it) }
+                        ran++
+                    }
                 }
             }
         }
 
         assertTrue(ran > 0)
-        gaps.forEach { assertTrue(it.indexOf(" is not written yet, ") > 0, it) }
-        println("What the first game's scripts ask for that is not written yet:")
-        gaps.sorted().forEach { println("  - $it") }
+        assertEquals(emptyList(), gaps.sorted())
     }
 
     private companion object {
