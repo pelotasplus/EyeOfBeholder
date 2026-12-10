@@ -3,11 +3,16 @@
 
 The `.ADL` files are scores for a Yamaha OPL2 chip rather than samples, so
 every track is rendered ahead of time and the game plays the results. This
-produced what is in `composeApp/src/commonMain/composeResources/files/eob2/audio`
-and is here so that nobody has to guess where those came from.
+produces what is in each game's `composeResources/files/<game>/audio`, and is
+here so that nobody has to guess where those came from.
 
     brew install adplay ffmpeg
     scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/eob2/audio
+    scripts/render-adlib.py composeApp/src/commonMain/composeResources/files/eob1 \
+        composeApp/src/commonMain/composeResources/files/eob1/audio
+
+The first game's bank is packed, so it is rendered from where the staging put
+it rather than from the game's own folder.
 
 Each track is rendered at the chip's own rate and brought down to the shipping
 rate by ffmpeg, because who does the downsampling is audible — see [OPL_RATE].
@@ -36,6 +41,7 @@ import math
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # What the chip itself runs at. Rendering at anything else makes adplay
@@ -76,6 +82,23 @@ AT_THE_CUT = 0.005
 # rather than an effect: it ends because it is over, not because the writing
 # stopped, and looping one renders the whole thing twice.
 LONGEST_WORTH_LOOPING = 3.0
+
+
+def banks_in(folder: Path, elsewhere: Path) -> list[Path]:
+    """Every bank in [folder], each under a name ending `.ADL`.
+
+    adplay picks its reader by the extension, and the first game keeps its one
+    bank in `ADLIB.DAT`; it is copied into [elsewhere] as `ADLIB.ADL` so adplay
+    reads it, and so `clips.json` names it the way the second game's banks are
+    named. [elsewhere] is outside the output, which is shipped whole.
+    """
+    banks = sorted(folder.glob("*.ADL"))
+    dat = folder / "ADLIB.DAT"
+    if dat.exists():
+        copy = elsewhere / "ADLIB.ADL"
+        copy.write_bytes(dat.read_bytes())
+        banks.append(copy)
+    return banks
 
 
 def used_tracks(bank: Path) -> list[int]:
@@ -228,46 +251,47 @@ def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
 
-    banks_in, out = Path(sys.argv[1]), Path(sys.argv[2])
+    folder, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    scratch = out / "_render.wav"
-    looped = out / "_looped.wav"
-    downsampled = out / "_shipping.wav"
 
     clips: dict[str, bytes] = {}
     table: dict[str, dict[str, str]] = {}
     silent = capped = 0
 
-    for bank in sorted(banks_in.glob("*.ADL")):
-        table[bank.name] = {}
-        tracks = used_tracks(bank)
-        print(f"{bank.name}: {len(tracks)} tracks", flush=True)
+    # Everything in-between lives outside [out], which is shipped whole, so an
+    # interrupted run leaves nothing behind there.
+    with tempfile.TemporaryDirectory() as between:
+        between = Path(between)
+        scratch = between / "render.wav"
+        looped = between / "looped.wav"
+        downsampled = between / "shipping.wav"
 
-        for track in tracks:
-            scratch.unlink(missing_ok=True)
-            looped.unlink(missing_ok=True)
-            downsampled.unlink(missing_ok=True)
-            rendered = with_its_tail(bank, track, scratch, looped)
-            if rendered is None:
-                continue
-            if not to_shipping_rate(rendered, downsampled):
-                continue
+        for bank in banks_in(folder, between):
+            table[bank.name] = {}
+            tracks = used_tracks(bank)
+            print(f"{bank.name}: {len(tracks)} tracks", flush=True)
 
-            data = samples_of(downsampled)
-            if not data:
-                silent += 1
-                continue
-            if len(data) >= MAX_SECONDS * RATE * 2:
-                capped += 1
-                print(f"  capped: {bank.name} track {track}", flush=True)
+            for track in tracks:
+                scratch.unlink(missing_ok=True)
+                looped.unlink(missing_ok=True)
+                downsampled.unlink(missing_ok=True)
+                rendered = with_its_tail(bank, track, scratch, looped)
+                if rendered is None:
+                    continue
+                if not to_shipping_rate(rendered, downsampled):
+                    continue
 
-            digest = hashlib.sha256(data).hexdigest()[:12]
-            clips.setdefault(digest, data)
-            table[bank.name][str(track)] = f"snd_{digest}.wav"
+                data = samples_of(downsampled)
+                if not data:
+                    silent += 1
+                    continue
+                if len(data) >= MAX_SECONDS * RATE * 2:
+                    capped += 1
+                    print(f"  capped: {bank.name} track {track}", flush=True)
 
-    scratch.unlink(missing_ok=True)
-    looped.unlink(missing_ok=True)
-    downsampled.unlink(missing_ok=True)
+                digest = hashlib.sha256(data).hexdigest()[:12]
+                clips.setdefault(digest, data)
+                table[bank.name][str(track)] = f"snd_{digest}.wav"
 
     # One gain for the whole dungeon rather than one per clip. What the bank
     # says about a bite being louder than a footstep is worth keeping, so this

@@ -69,16 +69,18 @@ That fills `composeApp/src/commonMain/composeResources/files/eob1/` and
 mistake. Run it again whenever the game files change; it overwrites what it
 staged before.
 
-**Sound.** The second game's AdLib music and effects are scores for a sound
-chip, so they are rendered into samples once, ahead of time (a few minutes):
+**Sound.** Both games' AdLib music and effects are scores for a sound chip,
+so they are rendered into samples once, ahead of time (a few minutes). The
+first game's bank is rendered from where the staging unpacked it:
 
 ```bash
 brew install adplay ffmpeg
 scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/eob2/audio
+scripts/render-adlib.py composeApp/src/commonMain/composeResources/files/eob1 \
+    composeApp/src/commonMain/composeResources/files/eob1/audio
 ```
 
-Without them the game plays silently and `SoundBanksTest` fails. The first
-game has no sound yet.
+Without them the game plays silently and `SoundBanksTest` fails.
 
 ## Quick Start
 

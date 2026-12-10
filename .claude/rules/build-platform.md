@@ -33,7 +33,7 @@ under `composeResources/files/`: the repository is public.
 
 ## The sounds are rendered, and are not in the repository
 
-`files/eob2/audio/` holds what the second game plays, and none of it is in the
+`files/eob1/audio/` and `files/eob2/audio/` hold what each game plays, and none of it is in the
 repository: it sits inside `composeResources/files`, which `.gitignore` keeps
 out whole, along with the game data it is made from. So a fresh checkout has no
 sounds at all, and `SoundBanksTest` fails with `MissingResourceException:
@@ -46,9 +46,12 @@ rendered ahead of time:
 ```bash
 brew install adplay
 scripts/render-adlib.py ../EOB2 composeApp/src/commonMain/composeResources/files/eob2/audio
+scripts/render-adlib.py composeApp/src/commonMain/composeResources/files/eob1 \
+    composeApp/src/commonMain/composeResources/files/eob1/audio
 ```
 
-Ten banks give 748 tracks, which fold down to about 184 files — a door sounds
+The first game has one bank for the whole dungeon, `ADLIB.DAT`, read from
+where the staging unpacked it. For the second game, ten banks give 748 tracks, which fold down to about 184 files — a door sounds
 the same on every floor — named by the hash of their samples, with
 `clips.json` beside them putting bank and track back together. Rendering takes
 a few minutes. Tracks that come out silent are left out rather than written as
