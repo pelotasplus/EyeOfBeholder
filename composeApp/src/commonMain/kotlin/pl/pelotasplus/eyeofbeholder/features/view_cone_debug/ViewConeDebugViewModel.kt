@@ -832,17 +832,13 @@ class ViewConeDebugViewModel(
     }
 
     private fun squareReached(reach: FloorReach): Location =
-        if (!reach.aheadOfTheParty) party.position else {
-            val (dx, dy) = party.facing.transformCoordinates(0, -1)
-            Location(party.position.x + dx, party.position.y + dy)
-        }
+        if (!reach.aheadOfTheParty) party.position else party.facing.oneStepFrom(party.position)
 
     /** Whether a click at [x], [y] lands on whatever the wall ahead is worked by. */
     private fun worksTheWallAhead(x: Int, y: Int): Boolean {
         val inf = _state.value.inf ?: return false
         val sublevel = inf.subLevels[_state.value.subLevel]
-        val (dx, dy) = party.facing.transformCoordinates(0, -1)
-        val ahead = Location(party.position.x + dx, party.position.y + dy)
+        val ahead = party.facing.oneStepFrom(party.position)
         val wall = _state.value.game.wall(levelNumber(inf.name), ahead, party.facing.transformWallSide(WallSide.SOUTH))
 
         if (wall is Maz.WallType.Door) {
@@ -1535,8 +1531,7 @@ class ViewConeDebugViewModel(
      * inside a sealed room.
      */
     private fun onWalked(way: Direction) {
-        val (dx, dy) = way.transformCoordinates(0, -1)
-        val to = party.position.movedBy(dx, dy)
+        val to = way.oneStepFrom(party.position)
         if (debugging.wallsArePassable.value) {
             onPlayerPositionChanged(to)
             return
@@ -4891,9 +4886,7 @@ class ViewConeDebugViewModel(
                 ?.reach
         }
 
-        val ahead = party.facing.transformCoordinates(0, -1).let { (dx, dy) ->
-            Location(party.position.x + dx, party.position.y + dy)
-        }
+        val ahead = party.facing.oneStepFrom(party.position)
 
         // the last drawn is the one on top, which is the one being looked at
         val clicked = drawn?.itemsOnTheFloor?.lastOrNull { it.covers(x, y) } ?: return null
@@ -5026,8 +5019,7 @@ class ViewConeDebugViewModel(
         val inf = _state.value.inf ?: return false
         val sublevel = inf.subLevels[_state.value.subLevel]
 
-        val (dx, dy) = party.facing.transformCoordinates(0, -1)
-        val ahead = Location(party.position.x + dx, party.position.y + dy)
+        val ahead = party.facing.oneStepFrom(party.position)
         val facingUs = party.facing.transformWallSide(WallSide.SOUTH)
 
         val level = levelNumber(inf.name)

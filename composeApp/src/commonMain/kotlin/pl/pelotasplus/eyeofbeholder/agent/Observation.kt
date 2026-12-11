@@ -187,7 +187,7 @@ fun observe(
     val facing = world.party.facing
     fun squareAt(across: Int, ahead: Int): Location {
         val (dx, dy) = facing.transformCoordinates(across, -ahead)
-        return Location(world.party.position.x + dx, world.party.position.y + dy)
+        return world.party.position.movedBy(dx, dy)
     }
     fun face(at: Location, side: WallSide) = world.wall(level, at, facing.transformWallSide(side))
 

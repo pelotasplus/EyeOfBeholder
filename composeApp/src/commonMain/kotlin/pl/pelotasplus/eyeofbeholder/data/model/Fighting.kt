@@ -204,10 +204,7 @@ class Fighting(
     }
 
     /** The square the party are looking at, which is the one a blow reaches. */
-    private fun aheadOf(world: GameState): Location {
-        val (dx, dy) = world.party.facing.transformCoordinates(0, -1)
-        return Location(world.party.position.x + dx, world.party.position.y + dy)
-    }
+    private fun aheadOf(world: GameState): Location = world.party.facing.oneStepFrom(world.party.position)
 
     /** Whether the face of the square ahead that looks back at the party is a web. */
     private fun facingAWallThatGivesWay(world: GameState): Boolean {

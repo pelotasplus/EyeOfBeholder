@@ -331,17 +331,9 @@ private val atEachQuarter = listOf(
         )
     }
 
-    /**
-     * The wall face that stopped [flying], or null where nothing did — the
-     * edge of the map stops a thing as surely as masonry, and there is no
-     * wall there to be worked.
-     */
+    /** The wall face that stopped [flying], or null where nothing did. */
     private fun blockedBy(world: GameState, flying: Projectile): StruckWall? {
         val onto = flying.going.oneStepFrom(flying.at)
-        if (onto.x !in 0 until sublevel.maz.width || onto.y !in 0 until sublevel.maz.height) {
-            return null
-        }
-
         val facing = flying.going.wallSideFacingBack
         if (sublevel.canBeReachedOnto(world.wall(level, onto, facing))) return null
 
@@ -358,11 +350,6 @@ private val atEachQuarter = listOf(
      */
     private fun stepped(world: GameState, flying: Projectile): Projectile? {
         val onto = flying.going.oneStepFrom(flying.at)
-
-        if (onto.x !in 0 until sublevel.maz.width || onto.y !in 0 until sublevel.maz.height) {
-            return null
-        }
-
         val face = world.wall(level, onto, flying.going.wallSideFacingBack)
         if (!sublevel.canBeReachedOnto(face)) return null
 
@@ -402,11 +389,7 @@ private val atEachQuarter = listOf(
         }
     }
 
-    /** The four squares beside [at] that are on the map at all. */
-    private fun besideIt(at: Location): List<Location> =
-        Direction.entries
-            .map { it.oneStepFrom(at) }
-            .filter { it.x in 0 until sublevel.maz.width && it.y in 0 until sublevel.maz.height }
+    private fun besideIt(at: Location): List<Location> = Direction.entries.map { it.oneStepFrom(at) }
 
     /** The same question asked of one square, which is where it comes down. */
     private fun whatItFoundOverIt(world: GameState, flying: Projectile): List<Hurt> {

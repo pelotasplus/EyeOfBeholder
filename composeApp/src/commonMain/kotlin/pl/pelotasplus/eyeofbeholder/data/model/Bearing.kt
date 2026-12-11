@@ -27,10 +27,15 @@ value class Bearing(val eighths: Int) {
     /** How far clockwise [other] is from this one, from 0 to 7. */
     fun clockwiseTo(other: Bearing) = (other.eighths - eighths) and 7
 
-    /** The square one square this way from [from], diagonals included. */
+    /**
+     * The square one square this way from [from], diagonals included, round
+     * the edge of the maze if it comes to it. Only the step wraps: [from]
+     * measures the plain difference, so a square across the edge reads as
+     * far away.
+     */
     fun oneStepFrom(from: Location): Location {
         val (dx, dy) = STEPS[eighths]
-        return Location(from.x + dx, from.y + dy)
+        return from.movedBy(dx, dy)
     }
 
     companion object {

@@ -170,6 +170,6 @@ fun wallsOfForceInView(
 
     return viewBlockRows.values.flatten().filter { block ->
         val (dx, dy) = facing.transformCoordinates(block.relativeX, block.relativeY)
-        wallAt(Location(party.x + dx, party.y + dy), facingUs).asByte().isAWallOfForce
+        wallAt(party.movedBy(dx, dy), facingUs).asByte().isAWallOfForce
     }
 }

@@ -380,10 +380,7 @@ data class MonsterInstance(
      * that faces them and cannot touch them has only to shift its feet, where
      * one facing elsewhere has further to go.
      */
-    fun facesTheSquareOf(party: PartyState): Boolean {
-        val (dx, dy) = direction.transformCoordinates(0, -1)
-        return x + dx == party.position.x && y + dy == party.position.y
-    }
+    fun facesTheSquareOf(party: PartyState): Boolean = direction.oneStepFrom(location) == party.position
 
     /**
      * Whether the party are near enough, and far enough in front, to be worth
@@ -418,8 +415,7 @@ data class MonsterInstance(
      * something it can reach next turn, and nothing else.
      */
     fun facingThe(party: PartyState): Direction? = Direction.entries.firstOrNull { way ->
-        val (dx, dy) = way.transformCoordinates(0, -1)
-        x + dx == party.position.x && y + dy == party.position.y
+        way.oneStepFrom(location) == party.position
     }
 
     /** The same monster with its turn come round, ready or not. */

@@ -350,5 +350,5 @@ fun wallsInSight(
     wallAt: (Location, WallSide) -> Maz.WallType,
 ): List<Maz.WallType> = viewSlots.filter { it.wall != null }.map { slot ->
     val (dx, dy) = facing.transformCoordinates(slot.relativeX, slot.relativeY)
-    wallAt(Location(from.x + dx, from.y + dy), facing.transformWallSide(slot.wallSide))
+    wallAt(from.movedBy(dx, dy), facing.transformWallSide(slot.wallSide))
 }

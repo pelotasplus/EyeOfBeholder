@@ -43,7 +43,7 @@ object AConeInFront {
     fun spreadingFrom(from: Location, facing: Direction): List<Location> =
         SQUARES.map { square ->
             val (dx, dy) = facing.transformCoordinates(square.sideways, -square.forward)
-            Location(from.x + dx, from.y + dy)
+            from.movedBy(dx, dy)
         }
 }
 

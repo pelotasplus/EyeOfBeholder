@@ -268,9 +268,7 @@ class ViewConeRepositoryImpl(
                 slot.relativeY
             )
 
-            // Calculate actual maze position
-            val mazX = playerX + dx
-            val mazY = playerY + dy
+            val (mazX, mazY) = Location(playerX, playerY).movedBy(dx, dy)
 
             // Transform wall side based on player direction
             val actualWallSide = direction.transformWallSide(slot.wallSide)
@@ -589,12 +587,13 @@ class ViewConeRepositoryImpl(
             if (window.closed) continue
 
             val (dx, dy) = direction.transformCoordinates(block.relativeX, block.relativeY)
+            val there = Location(playerX, playerY).movedBy(dx, dy)
 
             // What a square holds is behind the wall it turns towards the
             // party, and stays there unless that wall is one that shows it: an
             // alcove open to the room, a doorway, or no wall at all. A shelf
             // that locks keeps its scrolls until something unlocks it.
-            val face = wallAt(Location(playerX + dx, playerY + dy), facingUs)
+            val face = wallAt(there, facingUs)
             if (!sublevel.showsWhatIsOnIt(face)) continue
 
             viewPort.at(
@@ -604,7 +603,7 @@ class ViewConeRepositoryImpl(
             ) {
                 drawItemsAtBlock(
                     viewPort, items, fromTheBottomUp, smallIcons, largeIcons, sublevel,
-                    mazX = playerX + dx, mazY = playerY + dy,
+                    mazX = there.x, mazY = there.y,
                     square = block.square, dim = dim,
                     partyFacing = direction,
                     shelved = DistanceFromParty.shelvedInThatFace(
@@ -659,8 +658,9 @@ class ViewConeRepositoryImpl(
             if (window.closed) continue
 
             val (dx, dy) = direction.transformCoordinates(block.relativeX, block.relativeY)
+            val there = Location(playerX, playerY).movedBy(dx, dy)
 
-            val face = wallAt(Location(playerX + dx, playerY + dy), facingUs)
+            val face = wallAt(there, facingUs)
             if (!sublevel.showsWhatIsOnIt(face)) continue
 
             viewPort.at(
@@ -668,11 +668,7 @@ class ViewConeRepositoryImpl(
                 hiddenByCloserThings = true,
                 within = window,
             ) {
-                inFlight.filter {
-                    it.what == null &&
-                        it.at.x == playerX + dx &&
-                        it.at.y == playerY + dy
-                }.forEach { flying ->
+                inFlight.filter { it.what == null && it.at == there }.forEach { flying ->
                     val (over, shrunk) = seenOver(flying, direction, block.square, ScaleSteps(NEAREST_DIM - dim))
                         ?: return@forEach
 
@@ -681,7 +677,7 @@ class ViewConeRepositoryImpl(
 
                 drawWhatIsInTheAir(
                     viewPort, items, smallIcons, largeIcons, thrownIcons, inFlight, direction,
-                    at = Location(playerX + dx, playerY + dy),
+                    at = there,
                     square = block.square,
                     dim = dim,
                 )
@@ -689,11 +685,7 @@ class ViewConeRepositoryImpl(
                 // And a burst on it, which is in front of everything on the
                 // square and behind every wall nearer than it.
                 bursting
-                    .filter {
-                        !it.inYourFace &&
-                            it.at.x == playerX + dx &&
-                            it.at.y == playerY + dy
-                    }
+                    .filter { !it.inYourFace && it.at == there }
                     .forEach { burst ->
                         viewPort.drawBurst(
                             burst,
@@ -1005,8 +997,7 @@ class ViewConeRepositoryImpl(
             if (window.closed) continue
 
             val (dx, dy) = direction.transformCoordinates(block.relativeX, block.relativeY)
-            val mazX = playerX + dx
-            val mazY = playerY + dy
+            val (mazX, mazY) = Location(playerX, playerY).movedBy(dx, dy)
 
             // Whatever stands on a square is behind the wall that square turns
             // towards the party, exactly as whatever lies on it is. A square
@@ -1101,7 +1092,7 @@ class ViewConeRepositoryImpl(
         wallAt: (Location, WallSide) -> Maz.WallType,
     ): Maz.WallType {
         val (dx, dy) = direction.transformCoordinates(square.relativeX, square.relativeY)
-        return wallAt(Location(playerX + dx, playerY + dy), direction.transformWallSide(WallSide.SOUTH))
+        return wallAt(Location(playerX, playerY).movedBy(dx, dy), direction.transformWallSide(WallSide.SOUTH))
     }
 
     // A door part way open still has its panel in the opening, and that panel

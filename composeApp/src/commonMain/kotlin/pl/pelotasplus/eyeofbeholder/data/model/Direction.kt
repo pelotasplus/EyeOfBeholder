@@ -60,10 +60,10 @@ enum class Direction {
     /** The same way turned [quarters] clockwise; negative turns the other way. */
     fun turnedBy(quarters: Int) = entries[(ordinal + quarters).mod(entries.size)]
 
-    /** The square one step this way from [from]. */
+    /** The square one step this way from [from], round the edge of the maze if it comes to it. */
     fun oneStepFrom(from: Location): Location {
         val (dx, dy) = transformCoordinates(0, -1)
-        return Location(from.x + dx, from.y + dy)
+        return from.movedBy(dx, dy)
     }
 
     /**

@@ -165,6 +165,6 @@ fun teleportersInView(
 
     return viewBlockRows.values.flatten().filter { block ->
         val (dx, dy) = facing.transformCoordinates(block.relativeX, block.relativeY)
-        wallAt(Location(party.x + dx, party.y + dy), facingUs).asByte().isTeleporter
+        wallAt(party.movedBy(dx, dy), facingUs).asByte().isTeleporter
     }
 }

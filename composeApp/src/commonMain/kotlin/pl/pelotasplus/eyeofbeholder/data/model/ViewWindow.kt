@@ -240,7 +240,7 @@ fun SubLevel.viewWindows(
 
     val sight = visibleBlocks.map { block ->
         val (dx, dy) = facing.transformCoordinates(block.relativeX, block.relativeY)
-        sightThrough(wallAt(Location(party.x + dx, party.y + dy), facingUs))
+        sightThrough(wallAt(party.movedBy(dx, dy), facingUs))
     }
 
     return visibleBlocks.indices.map { block -> viewWindow(block) { sight[it] } }
