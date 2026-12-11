@@ -1812,6 +1812,18 @@ data class GameState(
         )
     }
 
+    /**
+     * [whose] hidden as an invisibility spell laid on them hides them. It has
+     * no clock, so no caster's level comes into it. Somebody already under a
+     * hiding that acting breaks is hidden the same way, and is left as they
+     * are rather than given a second to give away.
+     */
+    fun invisibilityDrunk(whose: PartySlot): GameState = when {
+        champions.getOrNull(whose.index) == null -> this
+        running.all.any { it.on == whose && it.spell.hidingBreaksOnActing } -> this
+        else -> spellBegunOn(Spell.INVISIBILITY, whom = whose, by = whose, casterLevel = 0) ?: this
+    }
+
     fun speedDrunk(whose: PartySlot, lasting: Ticks): GameState =
         if (champions.getOrNull(whose.index) == null) this
         else copy(running = running.speedDrunk(whose, lasting))

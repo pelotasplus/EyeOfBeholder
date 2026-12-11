@@ -154,6 +154,37 @@ class DrinkingAPotionTest {
         assertEquals("\"Stumpy\" slows down.", Potion.slowsDown("\"Stumpy\""))
     }
 
+    // --- invisibility ----------------------------------------------------------
+
+    @Test
+    fun `invisibility hides whoever drank it until they act`() {
+        val drunk = world(hurt = 0).invisibilityDrunk(first)
+
+        assertEquals(true, drunk.running.unseen(first))
+        assertEquals(listOf(Spell.INVISIBILITY to null), drunk.running.all.map { it.spell to it.ticksLeft })
+
+        val (after, broken) = drunk.running.givenAwayBy(first)
+        assertEquals(false, after.unseen(first))
+        assertEquals(listOf(Spell.INVISIBILITY), broken.map { it.spell })
+    }
+
+    @Test
+    fun `a second bottle of invisibility changes nothing`() {
+        val once = world(hurt = 0).invisibilityDrunk(first)
+
+        assertEquals(once, once.invisibilityDrunk(first))
+    }
+
+    /** Hidden by the party's spell already, the bottle adds no second hiding to give away. */
+    @Test
+    fun `invisibility drunk under an invisibility 10' radius changes nothing`() {
+        val hidden = world(hurt = 0).let {
+            it.copy(running = requireNotNull(it.running.begun(Spell.INVISIBILITY_TEN_FEET, by = first, casterLevel = 5, on = first)))
+        }
+
+        assertEquals(hidden, hidden.invisibilityDrunk(first))
+    }
+
     // --- what mending does to a champion --------------------------------------
 
     @Test

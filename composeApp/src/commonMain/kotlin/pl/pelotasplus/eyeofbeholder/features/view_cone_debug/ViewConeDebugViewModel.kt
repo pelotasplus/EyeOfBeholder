@@ -2249,11 +2249,11 @@ class ViewConeDebugViewModel(
                 game.spells.heardAs(Spell.HASTE)?.let { viewModelScope.launch { playTrack(it) } }
             }
 
-            // These want a champion to carry something they do not carry yet:
-            // a strength that wears off, and whether they can be seen. The
-            // bottle still empties.
+            Potion.INVISIBILITY -> _state.update { it.copy(game = it.game.invisibilityDrunk(whose)) }
+
+            // A strength that wears off is something a champion does not
+            // carry yet. The bottle still empties.
             Potion.GIANT_STRENGTH,
-            Potion.INVISIBILITY,
             null -> Logger.w(TAG) {
                 "Nothing is written for a potion of ${what ?: "value ${potion.value}"}"
             }
