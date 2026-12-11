@@ -115,6 +115,15 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         on = arguments["on"]?.jsonPrimitive?.intOrNull,
                     ),
                 )
+                "drink" -> said(
+                    arguments["champion"]?.jsonPrimitive?.intOrNull?.let { champion ->
+                        Playing(game, map, home).drink(
+                            champion,
+                            arguments["item"]?.jsonPrimitive?.content ?: return failed("drink wants an item"),
+                            from = arguments["from"]?.jsonPrimitive?.intOrNull ?: champion,
+                        )
+                    } ?: return failed("drink wants a champion"),
+                )
                 "walk" -> said(
                     Playing(game, map, home).walk(
                         (arguments["moves"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
@@ -334,6 +343,31 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         }
                     },
                     required = listOf("champion", "spell"),
+                ),
+            )
+            add(
+                tool(
+                    "drink",
+                    "A potion drunk from a pack as a player does it: taken onto the pointer, put into the drinker's empty hand " +
+                        "(else the off hand, whose item waits on the pointer), used, and what that hand held put back. Each step " +
+                        "is checked by what is seen after it; one that did not happen puts the potion back into the pack and " +
+                        "says where everything ended up. The pointer must be empty and no menu, dialogue or book open. Says what " +
+                        "the messages said, then the observation it ended on (packs left out).",
+                    properties = buildJsonObject {
+                        putJsonObject("champion") {
+                            put("type", "integer")
+                            put("description", "Who drinks, 0-5.")
+                        }
+                        putJsonObject("item") {
+                            put("type", "string")
+                            put("description", "The potion as observe names it in the pack, e.g. \"Potion of Healing\".")
+                        }
+                        putJsonObject("from") {
+                            put("type", "integer")
+                            put("description", "Whose pack it is in, 0-5; the drinker's own when left out.")
+                        }
+                    },
+                    required = listOf("champion", "item"),
                 ),
             )
             add(tool("frame", "The screen as it was last drawn, as a 320x200 PNG."))

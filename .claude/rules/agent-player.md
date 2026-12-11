@@ -68,6 +68,11 @@ observation it stopped on.
   heals and Remove Paralysis come between bouts.
 - `cast` — a spell by name; says "Not cast" when the spell is still ready
   afterwards (a book rests for a few seconds after every casting).
+- `drink` — a potion from a pack, by name: onto the pointer, into the
+  drinker's empty hand or else the off hand, used, and what the hand held put
+  back. Each step is checked by what is seen after it, since a click the game
+  swallows is not always refused; one that did not happen puts the potion
+  back into the pack and says where everything ended up.
 - `wait_until` — `free`, `dialogue` or `no_dialogue`.
 - `map` — the floor as drawn from what `observe` told, north up, with what was
   lying where and `o` on every square ever seen with a picture on its floor.

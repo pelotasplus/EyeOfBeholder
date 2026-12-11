@@ -324,6 +324,76 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         return Outcome("\"$spell\" is ready but was not found on any page of $name's book.", observe())
     }
 
+    /**
+     * [item] from [from]'s pack, drunk by [champion], as a player does it: the
+     * potion onto the pointer, into a hand, used, and whatever that hand held
+     * put back. Each step is checked by what is seen after it, since a click
+     * the game swallows is not always a click it refuses; where one did not
+     * happen, things are put back as far as they will go and the answer says
+     * where everything ended up.
+     */
+    suspend fun drink(champion: Int, item: String, from: Int = champion): Outcome {
+        untilFree()
+        val now = observe() ?: return Outcome("The game gave no observation.", null)
+        listOf("menu", "dialogue", "book").firstOrNull { now[it] != null }?.let {
+            return Outcome("A $it is open; close it first.", now)
+        }
+        pointer(now)?.let { return Outcome("Something is on the pointer ($it); put it down first.", now) }
+        val drinker = party(now).getOrNull(champion) ?: return Outcome("No champion $champion.", now)
+        val name = drinker["name"]!!.jsonPrimitive.content
+        val hand = handToDrinkWith(drinker)
+
+        act(takeFromPack(from, item))?.let { return Outcome("Taking \"$item\" from the pack was refused: $it", observe()) }
+        if (untilSeen { pointer(it) == item } == null) {
+            return Outcome("\"$item\" did not come out of the pack.", observe())
+        }
+
+        actWhenFree(takeHand(champion, hand))
+        val inHand = untilSeen { seen -> party(seen).getOrNull(champion)?.let { holdsIn(it, hand, item) } == true }
+        if (inHand == null) {
+            return Outcome("\"$item\" did not go into $name's hand. ${backInThePack(from, item)}", observe())
+        }
+        val setAside = pointer(inHand)
+
+        actWhenFree(useHand(champion, hand))
+        val drunk = untilSeen { seen -> party(seen).getOrNull(champion)?.let { !holdsIn(it, hand, item) } == true }
+        if (drunk == null) {
+            actWhenFree(takeHand(champion, hand))
+            untilSeen { pointer(it) == item }
+            return Outcome("$name did not drink \"$item\". ${backInThePack(from, item)}", observe())
+        }
+
+        val said = (drunk["messages"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.takeLast(2)
+        if (setAside != null) {
+            actWhenFree(takeHand(champion, hand))
+            if (untilSeen { pointer(it) == null } == null) {
+                return Outcome("$name drank \"$item\", but $setAside is still on the pointer.", observe())
+            }
+        }
+        return Outcome("$name drank \"$item\". Last said: ${said.joinToString(" / ")}", observe())
+    }
+
+    /** [item] from the pointer into [from]'s pack, saying where it ended up. */
+    private suspend fun backInThePack(from: Int, item: String): String {
+        val held = observe()?.let(::pointer) ?: return "The pointer is empty."
+        if (held != item) return "$held is on the pointer."
+        act(putInPack(from))?.let { return "\"$item\" is on the pointer: $it" }
+        return if (untilSeen { pointer(it) == null } != null) "\"$item\" is back in the pack." else "\"$item\" is on the pointer."
+    }
+
+    /** The first observation that [shows] what is wanted, letting the game run while a swing holds things up. */
+    private suspend fun untilSeen(shows: (JsonObject) -> Boolean): JsonObject? {
+        var waited = 0L
+        while (true) {
+            observe()?.takeIf(shows)?.let { return it }
+            if (waited >= MOST_A_SWING_HOLDS) return null
+            wait(POLL)
+            waited += POLL
+        }
+    }
+
+    private fun pointer(seen: JsonObject): String? = seen["holding"]?.jsonPrimitive?.contentOrNull
+
     private suspend fun bookLines(): Pair<List<String?>, Boolean> {
         val book = observe()?.get("book")?.jsonObject
         val lines = (book?.get("lines") as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.contentOrNull }
@@ -676,6 +746,10 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         fun step(way: String) = buildJsonObject { put("type", "step"); put("way", way) }
         fun turn(side: String) = buildJsonObject { put("type", "turn"); put("toThe", side) }
         fun useHand(champion: Int, hand: Int) = buildJsonObject { put("type", "use_hand"); put("champion", champion); put("hand", hand) }
+        fun takeHand(champion: Int, hand: Int) = buildJsonObject { put("type", "take_hand"); put("champion", champion); put("hand", hand) }
+        fun takeFromPack(champion: Int, item: String) =
+            buildJsonObject { put("type", "take_from_pack"); put("champion", champion); put("item", item) }
+        fun putInPack(champion: Int) = buildJsonObject { put("type", "put_in_pack"); put("champion", champion) }
         fun bookTab(page: Int) = buildJsonObject { put("type", "book_tab"); put("page", page) }
         fun bookLine(line: Int) = buildJsonObject { put("type", "book_line"); put("line", line) }
         fun castOn(champion: Int) = buildJsonObject { put("type", "cast_on"); put("champion", champion) }
@@ -726,6 +800,21 @@ internal fun floorAhead(seen: JsonObject): String? =
 private fun seenStraightAhead(seen: JsonObject): JsonObject? =
     (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
         .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
+
+/**
+ * The hand a potion is put into to be drunk: an empty one, so nothing has to
+ * be set aside, or else the off hand, so the weapon stays in the main one.
+ */
+internal fun handToDrinkWith(champion: JsonObject): Int {
+    val hands = (champion["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+    val empty = hands.withIndex().filter { (_, it) -> it.substringBefore(" (") == "empty" }
+    return (empty.firstOrNull { (_, it) -> "recovering" !in it } ?: empty.firstOrNull())?.index ?: OFF_HAND
+}
+
+internal fun holdsIn(champion: JsonObject, hand: Int, item: String): Boolean =
+    (champion["hands"] as? JsonArray)?.getOrNull(hand)?.jsonPrimitive?.content?.substringBefore(" (") == item
+
+private const val OFF_HAND = 1
 
 // The first game names its monster pictures in capitals, the second in small letters.
 internal fun monsterToStopFor(seen: JsonObject, ahead: Int, past: Set<String>): Boolean {
