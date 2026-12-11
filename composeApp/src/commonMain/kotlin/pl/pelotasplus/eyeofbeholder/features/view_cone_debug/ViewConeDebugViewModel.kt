@@ -3409,6 +3409,7 @@ class ViewConeDebugViewModel(
             while (stillFighting()) {
                 anybodyFought = anybodyFought || _state.value.game.monsters.any { it.provoked }
                 tick(GameState.CLOCK_STEP)
+                if (theWorldStandsStill()) continue
 
                 // The held action takes this tick to itself: a camp it opens
                 // must find the floor between swings, not under a new one.
@@ -3865,28 +3866,7 @@ class ViewConeDebugViewModel(
      * for a fight would be waiting for the thing it is supposed to start.
      */
     private fun stillFighting(): Boolean {
-        // Camp stops the world. Nothing takes a turn, nothing in the air comes
-        // down, no venom bites and no floor keeps its own time, because a
-        // party reading a menu are not standing in the corridor to be shot at.
-        // The hours a rest passes are counted by the rest itself and are the
-        // only time that goes by in here.
-        if (_state.value.menu != null) return false
-
-        // And so does anything read in a box, which is the same rule: a
-        // conversation is not a moment the party stand in a corridor being
-        // shot at. The game holds its dungeon still for as long as a box is
-        // up and starts winding it again on the click that takes the box
-        // down, so a speech cannot be interrupted by a blow and nothing gets
-        // a free turn out of a party who stopped to read.
-        //
-        // A box rather than a script, because most scripts put nothing up: one
-        // that only opens a door or moves a wall is over in an instant and has
-        // no business stopping anybody.
-        if (_state.value.dialog != null) return false
-
-        // A scene is played over the view rather than in it, and holds
-        // everything for the same reason.
-        if (aSceneIsPlaying) return false
+        if (theWorldStandsStill()) return false
 
         val monsters = _state.value.game.monsters
 
@@ -3916,6 +3896,44 @@ class ViewConeDebugViewModel(
         if (active.any { it.provoked } || stepStillRunning > 0) return true
 
         return debugging.monstersMayWalk.value && active.any { !it.standingBy }
+    }
+
+    /**
+     * Whether nothing in the dungeon may happen at all just now.
+     *
+     * Asked again after each beat's wait as well as before it: something put
+     * up during the wait stops the beat that wait was for.
+     */
+    private fun theWorldStandsStill(): Boolean {
+        // Camp stops the world. Nothing takes a turn, nothing in the air comes
+        // down, no venom bites and no floor keeps its own time, because a
+        // party reading a menu are not standing in the corridor to be shot at.
+        // The hours a rest passes are counted by the rest itself and are the
+        // only time that goes by in here.
+        if (_state.value.menu != null) return true
+
+        // And so does anything read in a box, which is the same rule: a
+        // conversation is not a moment the party stand in a corridor being
+        // shot at. The game holds its dungeon still for as long as a box is
+        // up and starts winding it again on the click that takes the box
+        // down, so a speech cannot be interrupted by a blow and nothing gets
+        // a free turn out of a party who stopped to read.
+        //
+        // A box rather than a script, because most scripts put nothing up: one
+        // that only opens a door or moves a wall is over in an instant and has
+        // no business stopping anybody.
+        if (_state.value.dialog != null) return true
+
+        // A scene is played over the view rather than in it, and holds
+        // everything for the same reason.
+        if (aSceneIsPlaying) return true
+
+        // Sparks too, and a cone of cold's swirl, until the spell under them
+        // has landed: a push the monster could step back out of before it
+        // came would be no push. The last frame starts the clock again, and
+        // its first beat comes after the spell is done.
+        val game = _state.value.game
+        return game.sparkling != null || game.sparklingOverTheParty != null || game.vortex != null
     }
 
     /**
