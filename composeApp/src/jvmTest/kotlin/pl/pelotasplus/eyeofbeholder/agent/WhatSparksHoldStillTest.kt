@@ -29,6 +29,29 @@ class WhatSparksHoldStillTest {
     fun `a thing in the air hangs still while a cone of cold swirls, and flies on once it is over`() =
         heldStillWhile(spell = "cone of cold", page = 4) { it.vortex != null }
 
+    @Test
+    fun `the party wait for the sparks too`(): Unit = runBlocking {
+        val field = ThePlayField()
+        try {
+            field.opened("LEVEL4.INF", Location(18, 14), Direction.NORTH)
+            field.until("the party") { field.viewModel.state.value.game.champions.isNotEmpty() }
+            assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "detect magic")))
+            assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
+            field.until("the book to open") { field.viewModel.observation()?.book != null }
+            assertNull(field.viewModel.act(AgentAction.BookLine(0)))
+            field.until("the sparks") { field.viewModel.state.value.game.sparklingOverTheParty != null }
+
+            val step = field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD))
+            val strike = field.viewModel.act(AgentAction.FrontRankStrikes)
+
+            assertTrue(step?.contains("a spell is still being cast") == true, "a step was taken under the sparks: $step")
+            assertTrue(strike?.contains("a spell is still being cast") == true, "the front rank struck under the sparks: $strike")
+            field.until("the step, once the sparks are over") { field.viewModel.act(AgentAction.Step(AgentAction.Way.FORWARD)) == null }
+        } finally {
+            field.leave()
+        }
+    }
+
     /** A dagger thrown down the fourth floor's corridor, and Laurann's [spell] cast before it lands. */
     private fun heldStillWhile(spell: String, page: Int, showing: (GameState) -> Boolean): Unit = runBlocking {
         val field = ThePlayField()

@@ -570,6 +570,14 @@ class ViewConeDebugViewModel(
         // underneath, which keeps them from hitching.
         if (event.isTheirOwnDoing && _state.value.game.pinnedByASwing) return BEING_SWUNG_AT
 
+        // Nor while a spell's show is up: the dungeon stands still for it,
+        // and the party with it, so nothing is done before the spell lands.
+        // The front rank's strike is held here too, though a coming swing
+        // does not hold it.
+        if ((event.isTheirOwnDoing || event is Event.FrontRankStrikes) && aSpellIsShowing()) {
+            return SPELL_STILL_BEING_CAST
+        }
+
         // A spell picked while the last is still being cast is dropped on the floor.
         if (event is Event.ClickedTheView && openBook != null && casting?.isActive == true &&
             game.playField.book.partAt(event.x, event.y) is SpellBookLayout.Part.Line
@@ -3932,6 +3940,10 @@ class ViewConeDebugViewModel(
         // has landed: a push the monster could step back out of before it
         // came would be no push. The last frame starts the clock again, and
         // its first beat comes after the spell is done.
+        return aSpellIsShowing()
+    }
+
+    private fun aSpellIsShowing(): Boolean {
         val game = _state.value.game
         return game.sparkling != null || game.sparklingOverTheParty != null || game.vortex != null
     }

@@ -311,6 +311,8 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 bookActOnce(castOn(on))?.let { return Outcome("Laying it on champion $on was refused: $it", observe()) }
             }
             wait(SPELL_LEAVES)
+            // The book can be shut only once the spell's show is over.
+            untilFree()
             val after = observe()
             if (after?.get("book") != null) act(BOOK_ABORT)
             val said = (after?.get("messages") as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.takeLast(2)
@@ -515,23 +517,23 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     /** Game time let run through [wait], which is the only time the game runs. */
     private var ranMs = 0L
 
-    /** [action], done as soon as a swing, the last step or the hands' recovery lets it be. */
+    /** [action], done as soon as a swing, the last step, a spell's show or the hands' recovery lets it be. */
     private suspend fun actWhenFree(action: JsonObject): String? {
         var waited = 0L
         while (true) {
             val refused = act(action) ?: return null
-            if (waited >= MOST_A_STEP_TAKES || listOf(A_SWING_COMING, STEP_STILL_GOING, NO_HAND_READY).none { it in refused }) return refused
+            if (waited >= MOST_A_STEP_TAKES || (!passesOfItself(refused) && NO_HAND_READY !in refused)) return refused
             wait(POLL)
             waited += POLL
         }
     }
 
-    /** A step to [side], taken as soon as a swing or the last step lets it be. */
+    /** A step to [side], taken as soon as a swing, the last step or a spell's show lets it be. */
     private suspend fun stepWhenFree(side: String): String? {
         var waited = 0L
         while (true) {
             val refused = act(step(side)) ?: return null
-            if (waited >= MOST_A_STEP_TAKES || (A_SWING_COMING !in refused && STEP_STILL_GOING !in refused)) return refused
+            if (waited >= MOST_A_STEP_TAKES || !passesOfItself(refused)) return refused
             wait(POLL)
             waited += POLL
         }
@@ -647,8 +649,8 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     private suspend fun campWhenFree(): String? {
         var waited = 0L
         while (true) {
-            val refused = actWhenFree(CAMP) ?: return null
-            if (STILL_CASTING !in refused || waited >= MOST_A_SWING_HOLDS) return refused
+            val refused = act(CAMP) ?: return null
+            if (!passesOfItself(refused) || waited >= MOST_A_SWING_HOLDS) return refused
             wait(POLL)
             waited += POLL
         }
@@ -666,7 +668,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         var waited = 0L
         while (waited < MOST_A_STEP_TAKES) {
             val busy = observe()?.get("busy")?.jsonPrimitive?.content ?: return
-            if (busy != STEP_STILL_GOING && busy != A_SWING_COMING) return
+            if (!passesOfItself(busy)) return
             wait(POLL)
             waited += POLL
         }
@@ -769,12 +771,6 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         /** Longer than the 72 ticks a book rests after a casting. */
         const val LONGEST_BOOK_REST = 6_000L
 
-        /** The two reasons a step is turned away that time alone clears, as `busy` says them. */
-        const val STEP_STILL_GOING = "the last step is still being taken"
-        const val A_SWING_COMING = "the party are being swung at"
-        const val NO_HAND_READY = "No hand in the front rank went"
-        const val STILL_CASTING = "a spell is still being cast"
-
         const val EMPTY_SLOT = "Empty Slot"
         const val LONGEST_NAME = 19
 
@@ -815,6 +811,16 @@ internal fun holdsIn(champion: JsonObject, hand: Int, item: String): Boolean =
     (champion["hands"] as? JsonArray)?.getOrNull(hand)?.jsonPrimitive?.content?.substringBefore(" (") == item
 
 private const val OFF_HAND = 1
+
+// Refusals as `busy` and `act` word them.
+private const val STEP_STILL_GOING = "the last step is still being taken"
+private const val A_SWING_COMING = "the party are being swung at"
+private const val NO_HAND_READY = "No hand in the front rank went"
+private const val STILL_CASTING = "a spell is still being cast"
+
+/** Whether a refusal is one time alone clears, so a batch waits it out rather than stopping on it. */
+internal fun passesOfItself(refused: String): Boolean =
+    listOf(A_SWING_COMING, STEP_STILL_GOING, STILL_CASTING).any { it in refused }
 
 // The first game names its monster pictures in capitals, the second in small letters.
 internal fun monsterToStopFor(seen: JsonObject, ahead: Int, past: Set<String>): Boolean {
