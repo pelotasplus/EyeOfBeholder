@@ -2320,6 +2320,13 @@ class ViewConeDebugViewModel(
                     renderViewPort()
                 }
 
+                is Rest.ThoughtBetter -> {
+                    sleeping = null
+                    _state.update { it.copy(game = ended.world.asAScriptLeaves(it.game)) }
+                    showMenu(CampMenu.camp())
+                    renderViewPort()
+                }
+
                 is Rest.Dreamt -> {
                     sleeping = null
                     _state.update { it.copy(game = ended.world.asAScriptLeaves(it.game)) }
@@ -2338,12 +2345,14 @@ class ViewConeDebugViewModel(
         override suspend fun asked(question: RestQuestion, hours: Int): Boolean {
             val answer = asking(
                 when (question) {
+                    RestQuestion.POISONED -> CampMenu.poisoned(hours, game)
                     RestQuestion.HEALERS -> CampMenu.healers(hours)
                     RestQuestion.STILL_INJURED -> CampMenu.stillInjured(hours)
                     RestQuestion.STARVING -> CampMenu.starving(hours)
                 },
             )
-            showMenu(CampMenu.resting(hours))
+            // a no to the venom question is the end of the rest, and the camp menu comes back instead
+            if (answer || question != RestQuestion.POISONED) showMenu(CampMenu.resting(hours))
             return answer
         }
 

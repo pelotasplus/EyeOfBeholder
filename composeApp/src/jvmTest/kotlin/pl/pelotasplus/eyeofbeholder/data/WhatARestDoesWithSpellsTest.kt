@@ -10,6 +10,8 @@ import pl.pelotasplus.eyeofbeholder.data.model.ItemIndex
 import pl.pelotasplus.eyeofbeholder.data.model.ItemTypes
 import pl.pelotasplus.eyeofbeholder.data.model.Night
 import pl.pelotasplus.eyeofbeholder.data.model.PartySlot
+import pl.pelotasplus.eyeofbeholder.data.model.CampMenu
+import pl.pelotasplus.eyeofbeholder.data.model.GameTitle
 import pl.pelotasplus.eyeofbeholder.data.model.Rest
 import pl.pelotasplus.eyeofbeholder.data.model.RestQuestion
 import pl.pelotasplus.eyeofbeholder.data.model.Resting
@@ -261,6 +263,49 @@ class WhatARestDoesWithSpellsTest {
         rest(hurt, watching)
 
         assertEquals(listOf(RestQuestion.HEALERS, RestQuestion.STILL_INJURED), watching.asked)
+    }
+
+    @Test
+    fun `with somebody poisoned the party are asked first, and no means nobody sleeps`() {
+        val poisoned = party(cleric = pages(0 to SpellSlot.Ready(Spell.CURE_LIGHT_WOUNDS)))
+            .withChampion(laurann) { it.copy(hitPoints = HitPoints(5, it.hitPoints.max)).poisoned(true) }
+        val watching = Watching(mapOf(RestQuestion.POISONED to false))
+
+        val declined = assertIs<Rest.ThoughtBetter>(rest(poisoned, watching))
+
+        assertEquals(listOf(RestQuestion.POISONED), watching.asked)
+        assertEquals(poisoned.champions, declined.world.champions)
+    }
+
+    @Test
+    fun `with somebody poisoned a yes goes on to the healers`() {
+        val poisoned = party(cleric = pages(0 to SpellSlot.Ready(Spell.CURE_LIGHT_WOUNDS)))
+            .withChampion(laurann) { it.copy(hitPoints = HitPoints(5, it.hitPoints.max)).poisoned(true) }
+        val watching = Watching(
+            mapOf(RestQuestion.POISONED to true, RestQuestion.HEALERS to false, RestQuestion.STILL_INJURED to false),
+        )
+
+        assertIs<Rest.Woke>(rest(poisoned, watching))
+
+        assertEquals(
+            listOf(RestQuestion.POISONED, RestQuestion.HEALERS, RestQuestion.STILL_INJURED),
+            watching.asked,
+        )
+    }
+
+    @Test
+    fun `where resting is forbidden the poisoned are not asked about`() {
+        val poisoned = party().withChampion(laurann) { it.poisoned(true) }.copy(preventRest = true)
+        val watching = Watching(emptyMap())
+
+        assertIs<Rest.NotHere>(rest(poisoned, watching))
+        assertEquals(emptyList(), watching.asked)
+    }
+
+    @Test
+    fun `the first game says the poisoned will die, the second that they may`() {
+        assertEquals("members will die!", CampMenu.poisoned(0, GameTitle.EOB1).says[1])
+        assertEquals("members may die!", CampMenu.poisoned(0, GameTitle.EOB2).says[1])
     }
 
     @Test

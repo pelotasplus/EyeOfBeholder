@@ -10,6 +10,9 @@ sealed interface Rest {
     /** Nobody slept, or the rest was broken: something came near enough. */
     data class SomethingIsNear(val world: GameState) : Rest
 
+    /** Nobody slept: asked whether to rest with venom in somebody, the player said no. */
+    data class ThoughtBetter(val world: GameState) : Rest
+
     /** Nobody slept: a script has forbidden it here. */
     data object NotHere : Rest
 

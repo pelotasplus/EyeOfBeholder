@@ -2,6 +2,12 @@ package pl.pelotasplus.eyeofbeholder.data.model
 
 /** What a rest stops to ask the player. */
 enum class RestQuestion {
+    /**
+     * Asked before any other question, once the party are allowed to lie down,
+     * when anybody in the party carries venom: it works on through the sleep.
+     */
+    POISONED,
+
     /** Asked once, before any of it passes, when there is somebody to heal and somebody to heal them. */
     HEALERS,
 
@@ -194,6 +200,9 @@ suspend fun Resting.night(
 ): Rest {
     val begun = begin(world, walking)
     if (begun !is Rest.Slept) return begun
+    if (begun.world.poisoned.isNotEmpty() && !watching.asked(RestQuestion.POISONED, 0)) {
+        return Rest.ThoughtBetter(begun.world)
+    }
 
     var night = Night(begun.world)
     if (Night.healersOffered(night.world, types)) {
@@ -221,7 +230,7 @@ suspend fun Resting.night(
                 return still
             }
             is Rest.Slept -> night = night.copy(world = still.world)
-            Rest.NotHere, is Rest.Dreamt, is Rest.Woke -> Unit
+            Rest.NotHere, is Rest.Dreamt, is Rest.Woke, is Rest.ThoughtBetter -> Unit
         }
         watching.stepped(night.world)
 

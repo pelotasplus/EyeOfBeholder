@@ -300,6 +300,16 @@ data class CampMenu(
             saysTop = FIRST_LINE_TOP,
         )
 
+        /** Asked as the party lie down with venom in somebody; the first game is surer of the outcome. */
+        fun poisoned(hours: Int, game: GameTitle) = asked(
+            hours = hours,
+            says = listOf(
+                "Poisoned party",
+                if (game == GameTitle.EOB1) "members will die!" else "members may die!",
+                "Rest anyway?",
+            ),
+        )
+
         /** Asked as the party lie down, when somebody is hurt and a healer could cure them. */
         fun healers(hours: Int) = asked(
             hours = hours,
