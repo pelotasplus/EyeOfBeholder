@@ -405,7 +405,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
             add(
                 tool(
                     "fight",
-                    "The front rank strikes at what stands in front, round after round, until nothing does, someone is badly hurt, " +
+                    "The front rank strikes at what stands in front, and while anything is in line ahead the back rank fires " +
+                        "every ready bow, sling or dart in hand (never a dagger), round after round, until nothing does, someone is badly hurt, " +
                         "a front-rank champion is held, a dialogue comes up or the rounds are up; says what each hand showed after each swing (a number is a hit) " +
                         "and names once a hand that held something and did not go, such as a weapon that is thrown or shot, " +
                         "then the observation it ended on. Each round strikes, steps aside while the hands recover, and steps back in; " +
@@ -434,7 +435,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
             add(
                 tool(
                     "dance",
-                    "Fight a caster, breather or gazer in the open, never in its line: strike when it stands in front facing " +
+                    "Fight a caster, breather or gazer in the open, never in its line: strike (the back rank firing its bows, " +
+                        "slings and darts with each strike) when it stands in front facing " +
                         "elsewhere, step out of its line when it turns to the party, step beside it on its blind side when it " +
                         "waits on a diagonal. Ends when nothing is in sight on any side, someone is badly hurt, a front-rank " +
                         "champion is held, a dialogue comes up, or ms of game time are up (a minute at most). Says what each " +

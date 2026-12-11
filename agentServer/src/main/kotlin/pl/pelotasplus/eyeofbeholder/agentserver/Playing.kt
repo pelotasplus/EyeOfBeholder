@@ -94,6 +94,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         if (backOff) return fightBackingOff(rounds)
         val shown = mutableListOf<String>()
         val named = mutableSetOf<String>()
+        val emptied = mutableSetOf<MissileHand>()
         repeat(rounds) { round ->
             val now = observe() ?: return Outcome("The game gave no observation.", null)
             if (!somethingInFront(now)) return Outcome(summary("Nothing stands in front after $round rounds", shown), now)
@@ -106,8 +107,9 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 ?: return Outcome(summary("No side square is open to step aside to; fight with stand to trade blows here", shown), now)
 
             actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
+            val fired = fireTheBackRank(emptied)
             game.ask("wait", buildJsonObject { put("ms", REPORT_SHOWS) }, within = REPORT_SHOWS + Games.ANSWER_WITHIN)
-            observe()?.let { shown += roundShown(round, now, it, named) }
+            observe()?.let { shown += roundShown(round, now, it, named, fired, emptied) }
 
             if (aside == null) {
                 game.ask("wait", buildJsonObject { put("ms", HANDS_RECOVER) }, within = HANDS_RECOVER + Games.ANSWER_WITHIN)
@@ -136,14 +138,16 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     private suspend fun fightBackingOff(rounds: Int): Outcome {
         val shown = mutableListOf<String>()
         val named = mutableSetOf<String>()
+        val emptied = mutableSetOf<MissileHand>()
         repeat(rounds) { round ->
             val now = waitForSomethingInFront() ?: return Outcome(summary("Nothing followed after $round rounds", shown), observe())
             now["dialogue"]?.let { return Outcome(summary("A dialogue is up", shown), now) }
             heldInFront(now)?.let { who -> return Outcome(summary("$who is held", shown), now) }
 
             actWhenFree(STRIKE)?.let { refused -> return Outcome(summary("The strike was refused: $refused", shown), now) }
+            val fired = fireTheBackRank(emptied)
             wait(REPORT_SHOWS)
-            observe()?.let { shown += roundShown(round, now, it, named) }
+            observe()?.let { shown += roundShown(round, now, it, named, fired, emptied) }
 
             if (!map.safeBehind()) {
                 return Outcome(summary("The square behind is unseen or has had something on its floor, so the party did not back into it", shown), observe())
@@ -174,6 +178,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         val began = ranMs
         var lookedRound = 0
         var strikes = 0
+        val emptied = mutableSetOf<MissileHand>()
         var ranBefore = -1L
         while (ranMs - began < mostMs) {
             // A move the game took no time over must not loop without the game moving on.
@@ -206,10 +211,13 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
             when (val move = danceMove(now, throughDoors, stayWithin)) {
                 DanceMove.Strike -> {
-                    act(STRIKE)
+                    val fired = if (act(STRIKE) == null) fireTheBackRank(emptied) else emptyList()
                     wait(REPORT_SHOWS)
                     strikes++
-                    observe()?.let { shown += "strike $strikes: " + freshBlows(it).ifEmpty { listOf("nothing shown") }.joinToString(", ") }
+                    observe()?.let {
+                        emptied += emptiedLaunchers(fired, it)
+                        shown += "strike $strikes: " + (freshBlows(it) + shotsShown(fired, it)).ifEmpty { listOf("nothing shown") }.joinToString(", ")
+                    }
                 }
                 is DanceMove.Step -> {
                     stepWhenFree(move.way)?.let { refused -> return Outcome(summary("The step was refused: $refused", shown), observe()) }
@@ -221,9 +229,27 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         return Outcome(summary("Danced for ${mostMs / 1000} s", shown), observe())
     }
 
+    /**
+     * The back rank's shots, while anything stands in line to be hit: a
+     * strike that killed what was in front leaves nothing to shoot at. A
+     * launcher found empty earlier in the same fight is not tried again.
+     */
+    private suspend fun fireTheBackRank(emptied: Set<MissileHand>): List<MissileHand> {
+        val seen = observe()?.takeIf(::monsterInLineAhead) ?: return emptyList()
+        return backRankMissileHands(seen).filter { it !in emptied && act(useHand(it.slot, it.hand)) == null }
+    }
+
     /** What a round showed, naming a hand that did not go only the first time, since it stays still every round. */
-    private fun roundShown(round: Int, before: JsonObject, after: JsonObject, named: MutableSet<String>): String {
-        val blows = blowsSince(before, after).ifEmpty { listOf("nothing shown") }.joinToString(", ")
+    private fun roundShown(
+        round: Int,
+        before: JsonObject,
+        after: JsonObject,
+        named: MutableSet<String>,
+        fired: List<MissileHand>,
+        emptied: MutableSet<MissileHand>,
+    ): String {
+        emptied += emptiedLaunchers(fired, after)
+        val blows = (blowsSince(before, after, fired) + shotsShown(fired, after)).ifEmpty { listOf("nothing shown") }.joinToString(", ")
         val still = handsThatStayedStill(before, after).filter(named::add)
         val left = if (still.isEmpty()) "" else " (did not go: ${still.joinToString()}; a weapon that is thrown or shot goes with use_hand)"
         return "round ${round + 1}: $blows$left"

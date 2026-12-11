@@ -49,7 +49,11 @@ observation it stopped on.
   step forward waits first for a half-open door ahead to finish moving.
 - `step_when_clear` — one step forward onto a square whose floor comes and
   goes (a timed pit), taken the moment it is seen bare after being seen open.
-- `fight` — the front rank strikes until nothing stands in front; says what
+- `fight` — the front rank strikes until nothing stands in front, and with
+  each strike (in `dance` too), while anything is in line ahead, the back
+  rank fires every ready bow, sling or dart in hand, as a player clicks them
+  — a dagger is thrown only by `use_hand`, since it may be all its holder
+  has; says what
   each hand showed (a number is a hit, MISS, CAN'T REACH), and names once a
   hand that held something and did not go — a weapon that is thrown or shot
   goes only with `use_hand`. With `back_off` it strikes and steps back before

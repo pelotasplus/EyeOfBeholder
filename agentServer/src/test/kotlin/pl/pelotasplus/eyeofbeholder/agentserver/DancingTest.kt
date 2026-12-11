@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** What `dance` does next, from observations shaped like the ones Dran's room gave. */
 class DancingTest {
@@ -219,6 +221,77 @@ class DancingTest {
         val after = seen("""{"party":[{"name":"STUMPY","hands":["Axe (7)","Dart"],"conditions":[]}]}""")
 
         assertEquals(listOf("STUMPY's Dart"), handsThatStayedStill(null, after))
+    }
+
+    @Test
+    fun `a ready bow, sling or dart in the back rank is fired, an arrow or a sword is not`() {
+        val party = seen(
+            """{"party":[
+                {"slot":0,"name":"STUMPY","hands":["Bow","Axe"],"conditions":[]},
+                {"slot":1,"name":"PERICLES","hands":["Long sword","Shield"],"conditions":[]},
+                {"slot":2,"name":"LAURANN","hands":["Dart (last: 3)","Spellbook"],"conditions":["poisoned"]},
+                {"slot":3,"name":"TAGHOR","hands":["Sling (recovering)","+1 Bow (NO AMMO)"],"conditions":[]},
+                {"slot":5,"name":"ANYA","hands":["Bow","Arrow"],"conditions":[]}
+            ]}""",
+        )
+
+        assertEquals(
+            listOf(MissileHand(2, "LAURANN", 0, "Dart"), MissileHand(5, "ANYA", 0, "Bow")),
+            backRankMissileHands(party),
+        )
+    }
+
+    @Test
+    fun `a dagger is never thrown for the party, nor a stone dagger used`() {
+        val party = seen(
+            """{"party":[
+                {"slot":2,"name":"LAURANN","hands":["+1 Dagger","Spellbook"],"conditions":[]},
+                {"slot":3,"name":"TAGHOR","hands":["Stone dagger","Stone Dagger"],"conditions":[]}
+            ]}""",
+        )
+
+        assertEquals(emptyList(), backRankMissileHands(party))
+    }
+
+    @Test
+    fun `a back-rank champion who is down or held fires nothing`() {
+        val party = seen(
+            """{"party":[
+                {"slot":4,"name":"KIRANA","hands":["Sling","empty"],"conditions":["down"]},
+                {"slot":5,"name":"ANYA","hands":["Bow","Arrow"],"conditions":["paralysed"]}
+            ]}""",
+        )
+
+        assertEquals(emptyList(), backRankMissileHands(party))
+    }
+
+    @Test
+    fun `a monster anywhere in line ahead is worth a shot, one beside or none is not`() {
+        fun line(vararg squares: String) = seen("""{"inSight":[${squares.joinToString()}]}""")
+
+        assertTrue(monsterInLineAhead(line("""{"ahead":0,"across":0}""", """{"ahead":2,"across":0,"monsters":[{"looks":"kobold"}]}""")))
+        assertFalse(monsterInLineAhead(line("""{"ahead":1,"across":-1,"monsters":[{"looks":"kobold"}]}""")))
+        assertFalse(monsterInLineAhead(line("""{"ahead":1,"across":0,"monsters":[]}""")))
+    }
+
+    @Test
+    fun `a hand that fired is told as loosed, not by the old result it still shows`() {
+        val anya = MissileHand(5, "ANYA", 0, "Bow")
+        val before = seen("""{"party":[{"slot":5,"name":"ANYA","hands":["Bow (last: NO AMMO)","Arrow"]}]}""")
+        val after = seen("""{"party":[{"slot":5,"name":"ANYA","hands":["Bow (recovering, last: NO AMMO)","Arrow"]}]}""")
+
+        assertEquals(emptyList(), blowsSince(before, after, fired = listOf(anya)))
+        assertEquals(listOf("ANYA's Bow loosed"), shotsShown(listOf(anya), after))
+    }
+
+    @Test
+    fun `a launcher with nothing to shoot says so, and is not told as loosed`() {
+        val anya = MissileHand(5, "ANYA", 0, "Bow")
+        val after = seen("""{"party":[{"slot":5,"name":"ANYA","hands":["Bow (NO AMMO)","empty"]}]}""")
+
+        assertEquals(listOf("ANYA NO AMMO"), blowsSince(null, after, fired = listOf(anya)))
+        assertEquals(emptyList(), shotsShown(listOf(anya), after))
+        assertEquals(listOf(anya), emptiedLaunchers(listOf(anya), after))
     }
 
     @Test

@@ -3,6 +3,7 @@ package pl.pelotasplus.eyeofbeholder.agentserver
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
@@ -168,9 +169,10 @@ internal fun freshBlows(seen: JsonObject): List<String> =
  * What the hands showed for a strike made after [before]. A hand swung this
  * time if it shows a result of its own, or is recovering now and was not
  * then; one that was already recovering is still telling an older blow,
- * even when its words change as the recovery ends.
+ * even when its words change as the recovery ends. A hand in [fired] shot
+ * rather than swung, and its `last:` is older than the shot.
  */
-internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
+internal fun blowsSince(before: JsonObject?, after: JsonObject, fired: List<MissileHand> = emptyList()): List<String> {
     fun handsOf(seen: JsonObject?) = (seen?.get("party") as? JsonArray).orEmpty().map { it.jsonObject }.associate { who ->
         who["name"]!!.jsonPrimitive.content to (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
     }
@@ -181,8 +183,9 @@ internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
         hands.mapIndexedNotNull { index, hand ->
             val now = shown(hand) ?: return@mapIndexedNotNull null
             val wasRecovering = shown(earlier[name]?.getOrNull(index).orEmpty())?.startsWith("recovering") == true
+            val wasFired = fired.any { it.name == name && it.hand == index }
             when {
-                now.startsWith("recovering, last: ") -> now.removePrefix("recovering, last: ").takeUnless { wasRecovering }
+                now.startsWith("recovering, last: ") -> now.removePrefix("recovering, last: ").takeUnless { wasRecovering || wasFired }
                 now == "recovering" || now.startsWith("last: ") -> null
                 else -> now
             }
@@ -195,14 +198,10 @@ internal fun blowsSince(before: JsonObject?, after: JsonObject): List<String> {
  * after a strike: what a strike leaves alone, such as a weapon that is
  * thrown or shot, which goes only with `use_hand`. Shields, books and holy
  * symbols are never swung and are left out.
- *
- * A hand is idle when it shows nothing of its own or only `last:`, which
- * stays after a blow until the next one, whatever the hand holds now.
  */
 internal fun handsThatStayedStill(before: JsonObject?, after: JsonObject): List<String> {
     fun frontRank(seen: JsonObject?) = (seen?.get("party") as? JsonArray).orEmpty().take(FRONT_RANK).map { it.jsonObject }
     fun handsOf(who: JsonObject) = (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
-    fun idle(hand: String) = hand.substringAfter(" (", "").let { it.isEmpty() || it.startsWith("last: ") }
     val earlier = frontRank(before).associate { it["name"]!!.jsonPrimitive.content to handsOf(it) }
 
     return frontRank(after).flatMap { who ->
@@ -217,6 +216,57 @@ internal fun handsThatStayedStill(before: JsonObject?, after: JsonObject): List<
         }.map { "$name's $it" }
     }
 }
+
+/** A hand of the back rank, by the slot `use_hand` takes and the name `observe` tells. */
+internal data class MissileHand(val slot: Int, val name: String, val hand: Int, val item: String)
+
+/**
+ * Back-rank hands holding a bow, a sling or a dart, ready to go. A strike
+ * never reaches past the front rank, so these go only when used one by one,
+ * as a player clicks them. A dagger is thrown too, but it is often the only
+ * weapon its holder has, so throwing one is left to whoever plays.
+ */
+internal fun backRankMissileHands(seen: JsonObject): List<MissileHand> =
+    (seen["party"] as? JsonArray).orEmpty().map { it.jsonObject }.flatMap { who ->
+        val slot = who["slot"]?.jsonPrimitive?.intOrNull ?: return@flatMap emptyList()
+        val name = who["name"]!!.jsonPrimitive.content
+        val out = (who["conditions"] as? JsonArray).orEmpty().any { it.jsonPrimitive.content in UNABLE }
+        if (slot < FRONT_RANK || out) return@flatMap emptyList()
+        (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.mapIndexedNotNull { hand, held ->
+            val item = held.substringBefore(" (")
+            MissileHand(slot, name, hand, item).takeIf { idle(held) && MISSILES.any { item.contains(it, ignoreCase = true) } }
+        }
+    }
+
+/** Whether anything stands in the line a shot flies along, as far as the party can see down it. */
+internal fun monsterInLineAhead(seen: JsonObject): Boolean =
+    (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }.any {
+        it["across"]?.jsonPrimitive?.intOrNull == 0 && (it["ahead"]?.jsonPrimitive?.intOrNull ?: 0) > 0 &&
+            (it["monsters"] as? JsonArray)?.isNotEmpty() == true
+    }
+
+/**
+ * The hands that fired and went: a shot leaves no result on its hand, only
+ * its recovery, so it is told here rather than read off the hand.
+ */
+internal fun shotsShown(fired: List<MissileHand>, after: JsonObject): List<String> =
+    fired.filter { handNow(after, it)?.substringAfter(" (", "")?.startsWith("recovering") == true }
+        .map { "${it.name}'s ${it.item} loosed" }
+
+/** The launchers that fired with nothing to shoot, which stay empty for the rest of a fight. */
+internal fun emptiedLaunchers(fired: List<MissileHand>, after: JsonObject): List<MissileHand> =
+    fired.filter { handNow(after, it)?.endsWith("($NO_AMMO)") == true }
+
+private fun handNow(seen: JsonObject, hand: MissileHand): String? =
+    (seen["party"] as? JsonArray).orEmpty().map { it.jsonObject }
+        .firstOrNull { it["slot"]?.jsonPrimitive?.intOrNull == hand.slot }
+        ?.let { (it["hands"] as? JsonArray)?.getOrNull(hand.hand)?.jsonPrimitive?.content }
+
+private val MISSILES = listOf("bow", "sling", "dart")
+private const val NO_AMMO = "NO AMMO"
+
+/** A hand that shows nothing of its own, or only the `last:` that stays after a blow until the next. */
+private fun idle(hand: String) = hand.substringAfter(" (", "").let { it.isEmpty() || it.startsWith("last: ") }
 
 private val NEVER_SWUNG = listOf("shield", "spellbook", "spell book", "holy symbol")
 
