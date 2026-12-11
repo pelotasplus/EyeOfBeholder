@@ -3051,7 +3051,7 @@ class ViewConeDebugViewModel(
         // it is put away rather than left open on whoever moved into it.
         if (waiting != null && waiting != whose) {
             if (openBook?.whose == waiting || openBook?.whose == whose) closeTheBook()
-            restingBooks = restingBooks.map { if (it == waiting) whose else if (it == whose) waiting else it }.toSet()
+            restingBooks = restingBooks.mapKeys { (slot, _) -> if (slot == waiting) whose else if (slot == whose) waiting else slot }
         }
 
         keepTheNameFlickering(_state.value.swapping != null)
@@ -4554,8 +4554,14 @@ class ViewConeDebugViewModel(
      */
     private var openBook: SpellBook? = null
 
-    /** Whose books are resting after a casting, and cannot be cast from yet. */
-    private var restingBooks: Set<PartySlot> = emptySet()
+    /**
+     * Whose books are resting after a casting, and cannot be cast from yet.
+     * Each rest is its own object, so the clock ending it finds it wherever
+     * a change of places has moved it.
+     */
+    private var restingBooks: Map<PartySlot, BookRest> = emptyMap()
+
+    private class BookRest
 
     private fun openTheBook(whose: PartySlot, hand: CarrySlot, discipline: Discipline) {
         val champion = _state.value.game.championIn(whose) ?: return
@@ -4625,10 +4631,11 @@ class ViewConeDebugViewModel(
 
     /** The book out of use for a moment after a casting, shown with the grid over it. */
     private fun restTheBook(whose: PartySlot) {
-        restingBooks = restingBooks + whose
+        val rest = BookRest()
+        restingBooks = restingBooks + (whose to rest)
         viewModelScope.launch {
             tick(SpellBookLayout.RESTS_FOR)
-            restingBooks = restingBooks - whose
+            restingBooks = restingBooks.filterValues { it !== rest }
             renderViewPort()
         }
     }

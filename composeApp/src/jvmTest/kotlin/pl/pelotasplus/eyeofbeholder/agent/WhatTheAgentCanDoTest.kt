@@ -138,6 +138,24 @@ class WhatTheAgentCanDoTest {
         assertNotNull(field.viewModel.act(AgentAction.Swap(champion = 1, with = 1)))
     }
 
+    /** Laurann, in the fourth place, moves into the first. */
+    @Test
+    fun `a book resting when its owner changes places goes on resting with her, and then stops`(): Unit = runBlocking {
+        val field = field("LEVEL12.INF", Location(19, 15), Direction.SOUTH)
+        repeat(2) { assertNull(field.viewModel.setUp(QaSetup.GiveSpell(champion = 3, spell = "detect magic"))) }
+        assertNull(field.viewModel.act(AgentAction.UseHand(champion = 3, hand = 1)))
+        field.until("the book to open") { field.told.book != null }
+        assertNull(field.viewModel.act(AgentAction.BookLine(0)))
+        field.until("the book to rest") { field.told.book?.resting == true }
+
+        assertNull(field.viewModel.act(AgentAction.Swap(champion = 3, with = 0)))
+        assertNull(field.viewModel.act(AgentAction.UseHand(champion = 0, hand = 1)))
+        field.until("the book to open") { field.told.book?.champion == 0 }
+        assertTrue(field.told.book?.resting == true, "the rest was left behind in the place she left")
+
+        field.until("the rest to end") { field.told.book?.resting == false }
+    }
+
     /** Scribe Scrolls with no scroll in the party: a box with no words to click, read away by choosing OK. */
     @Test
     fun `a message box is read away by choosing OK`(): Unit = runBlocking {
