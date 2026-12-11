@@ -28,6 +28,47 @@ class FloorAheadTest {
     }
 
     @Test
+    fun `a walk stops before a picture on the floor unless told it is safe to walk over`() {
+        val cutWeb = seen("""{"inSight":[{"ahead":1,"across":0,"floor":"picture 8"}]}""")
+        val plate = seen("""{"inSight":[{"ahead":1,"across":0,"floor":"picture 9"}]}""")
+
+        assertEquals("picture 8", floorToStopBefore(cutWeb, emptySet()))
+        assertNull(floorToStopBefore(cutWeb, setOf("picture 8")))
+        assertEquals("picture 9", floorToStopBefore(plate, setOf("picture 8")))
+    }
+
+    @Test
+    fun `a step forward that went nowhere says what stands ahead`() {
+        val web = seen("""{"inSight":[{"ahead":1,"across":0,"near":"wall with picture 7"}]}""")
+        val open = seen("""{"inSight":[{"ahead":1,"across":0}]}""")
+
+        assertEquals("\"forward\" went nowhere; ahead: wall with picture 7", wentNowhere("forward", web))
+        assertEquals("\"forward\" went nowhere", wentNowhere("forward", open))
+        assertEquals("\"strafe_left\" went nowhere", wentNowhere("strafe_left", web))
+        assertEquals("\"Forward\" went nowhere; ahead: wall with picture 7", wentNowhere("Forward", web))
+    }
+
+    @Test
+    fun `a step that went nowhere names a doorway with something in it, not an open door`() {
+        fun ahead(near: String) = seen("""{"inSight":[{"ahead":1,"across":0,"near":"$near"}]}""")
+
+        assertEquals(
+            "\"forward\" went nowhere; ahead: doorway with picture 21",
+            wentNowhere("forward", ahead("doorway with picture 21")),
+        )
+        assertEquals("\"forward\" went nowhere", wentNowhere("forward", ahead("open door")))
+    }
+
+    @Test
+    fun `only a picture named exactly is walked over`() {
+        val pit = seen("""{"inSight":[{"ahead":1,"across":0,"floor":"picture 15"}]}""")
+        val bare = seen("""{"inSight":[{"ahead":1,"across":0}]}""")
+
+        assertEquals("picture 15", floorToStopBefore(pit, setOf("picture 1")))
+        assertNull(floorToStopBefore(bare, setOf("picture 8")))
+    }
+
+    @Test
     fun `a bare floor ahead is none`() {
         val bare = seen("""{"inSight":[{"ahead":1,"across":0},{"ahead":2,"across":0,"floor":"picture 15"}]}""")
 

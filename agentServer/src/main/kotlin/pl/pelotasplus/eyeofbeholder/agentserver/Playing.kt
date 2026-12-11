@@ -28,7 +28,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * came into sight on the floor along the way is listed, since a walk past
      * a thing is how it gets missed.
      */
-    suspend fun walk(moves: List<String>): Outcome {
+    suspend fun walk(moves: List<String>, over: Set<String> = emptySet()): Outcome {
         var made = 0
         val noticed = linkedSetOf<String>()
         fun said(why: String) = if (noticed.isEmpty()) why else "$why Seen lying about: ${noticed.joinToString("; ")}."
@@ -45,7 +45,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                     why?.let { return Outcome(said("Stopped after $made of ${moves.size} while the door ahead moved: $it."), now) }
                     ready = now
                 }
-                ready?.let(::floorAhead)?.let { floor ->
+                ready?.let { floorToStopBefore(it, over) }?.let { floor ->
                     return Outcome(
                         said("Stopped after $made of ${moves.size}: the floor ahead shows $floor; step onto it with act, or step_when_clear if it comes and goes."),
                         ready,
@@ -62,7 +62,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
                 return Outcome(said("Stopped after $made of ${moves.size}: the party fell or were carried to level ${after["level"]}."), after)
             }
             if (move.lowercase() in STEPS && before?.get("at") == after["at"]) {
-                return Outcome(said("Stopped after $made of ${moves.size}: \"$move\" went nowhere."), after)
+                return Outcome(said("Stopped after $made of ${moves.size}: ${wentNowhere(move, after)}."), after)
             }
             stopFor(before, after)?.let { why -> return Outcome(said("Stopped after $made of ${moves.size}: $why."), after) }
         }
@@ -725,15 +725,31 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
 
 /** What lies on the floor of the square straight ahead, as observe tells it, or null for bare floor. */
 internal fun floorAhead(seen: JsonObject): String? =
+    seenStraightAhead(seen)?.get("floor")?.jsonPrimitive?.content
+
+private fun seenStraightAhead(seen: JsonObject): JsonObject? =
     (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
         .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
-        ?.get("floor")?.jsonPrimitive?.content
+
+internal fun floorToStopBefore(seen: JsonObject, over: Set<String>): String? =
+    floorAhead(seen)?.takeUnless { it in over }
+
+/**
+ * Why [move] left the party where they were, with what stands straight ahead
+ * after a step forward — something across the square can be cut or opened,
+ * which a bare "went nowhere" makes look like a dead end. A doorway with a
+ * picture in it is named too, since what fills a doorway can be what stopped
+ * the step; an open door or an empty doorway is not to blame.
+ */
+internal fun wentNowhere(move: String, after: JsonObject): String {
+    val ahead = (seenStraightAhead(after)?.get("near")?.jsonPrimitive?.content)
+        ?.takeIf { move.lowercase() == "forward" && it.isNotEmpty() && !it.startsWith("open") && it != "doorway" }
+    return if (ahead == null) "\"$move\" went nowhere" else "\"$move\" went nowhere; ahead: $ahead"
+}
 
 /** What closes the way straight ahead, as observe tells it, or null for an open way. */
 internal fun faceAhead(seen: JsonObject): String? =
-    (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
-        .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
-        ?.get("near")?.jsonPrimitive?.content
+    seenStraightAhead(seen)?.get("near")?.jsonPrimitive?.content
         ?.takeIf { it.isNotEmpty() && !it.startsWith("open") && !it.startsWith("doorway") }
 
 internal fun doorMovingAhead(seen: JsonObject): Boolean = faceAhead(seen)?.startsWith("half-open door") == true

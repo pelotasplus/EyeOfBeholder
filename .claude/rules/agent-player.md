@@ -41,9 +41,10 @@ The server's own tools, made of `act`, `wait` and `observe` and nothing
 else, so they can do nothing a player could not. Each ends with the
 observation it stopped on.
 
-- `walk` — moves as a list; stops when one is refused or goes nowhere, before
-  a step forward onto a square with a picture on its floor (a plate, a pit, a
-  drain — not for things lying there), when the party
+- `walk` — moves as a list; stops when one is refused or goes nowhere (a step
+  forward then names what stands ahead), before a step forward onto a square
+  with a picture on its floor (a plate, a pit, a drain — not for things lying
+  there, nor a picture passed in `over` as seen to be harmless), when the party
   change level, a monster comes within two squares, a dialogue or menu comes
   up, or someone is struck. Says what was seen lying about on the way. A
   step forward waits first for a half-open door ahead to finish moving.

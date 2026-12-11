@@ -118,6 +118,7 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                 "walk" -> said(
                     Playing(game, map, home).walk(
                         (arguments["moves"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
+                        over = (arguments["over"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty().toSet(),
                     ),
                 )
                 "fight" -> said(
@@ -388,8 +389,9 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                     "walk",
                     "Several moves as one call, each done and waited for as act and wait would; a step forward waits first for a " +
                         "half-open door ahead to finish moving. Stops early when a move is refused or goes " +
-                        "nowhere, before a step forward onto a square with a picture on its floor (a plate, a pit, a drain; things " +
-                        "lying there do not stop it), when the party change level, " +
+                        "nowhere (a step forward then says what stands ahead), before a step forward onto a square with a " +
+                        "picture on its floor (a plate, a pit, a drain; things lying there do not stop it, nor a picture named " +
+                        "in over), when the party change level, " +
                         "a monster comes within two squares, a dialogue or menu comes up, or someone is struck or badly hurt; says " +
                         "what was seen lying about on the way, then the observation it ended on. " +
                         "moves: forward, back, strafe_left, strafe_right, left, right (the last two turn).",
@@ -397,6 +399,16 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         putJsonObject("moves") {
                             put("type", "array")
                             putJsonObject("items") { put("type", "string") }
+                        }
+                        putJsonObject("over") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put(
+                                "description",
+                                "Floor pictures as observe names them (\"picture 8\") that you have seen to be harmless " +
+                                    "on this level, such as a cut web; the walk steps onto these without stopping. " +
+                                    "A number means another picture on another level.",
+                            )
                         }
                     },
                     required = listOf("moves"),
