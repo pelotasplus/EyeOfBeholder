@@ -119,6 +119,7 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                     Playing(game, map, home).walk(
                         (arguments["moves"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
                         over = (arguments["over"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty().toSet(),
+                        past = (arguments["past"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty().toSet(),
                     ),
                 )
                 "fight" -> said(
@@ -392,7 +393,8 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                         "nowhere (a step forward then says what stands ahead), before a step forward onto a square with a " +
                         "picture on its floor (a plate, a pit, a drain; things lying there do not stop it, nor a picture named " +
                         "in over), when the party change level, " +
-                        "a monster comes within two squares, a dialogue or menu comes up, or someone is struck or badly hurt; says " +
+                        "a monster comes within two squares (not one whose look is named in past), a dialogue or menu comes up, " +
+                        "or someone is struck or badly hurt; says " +
                         "what was seen lying about on the way, then the observation it ended on. " +
                         "moves: forward, back, strafe_left, strafe_right, left, right (the last two turn).",
                     properties = buildJsonObject {
@@ -408,6 +410,16 @@ class Tools(private val games: Games, private val home: AgentHome = AgentHome.he
                                 "Floor pictures as observe names them (\"picture 8\") that you have seen to be harmless " +
                                     "on this level, such as a cut web; the walk steps onto these without stopping. " +
                                     "A number means another picture on another level.",
+                            )
+                        }
+                        putJsonObject("past") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put(
+                                "description",
+                                "Monster looks as observe names them (\"dwarf\", any case) that you have met and found friendly; " +
+                                    "the walk does not stop for these coming near. Anything else within two squares still stops it, " +
+                                    "and so does a blow.",
                             )
                         }
                     },

@@ -28,7 +28,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * came into sight on the floor along the way is listed, since a walk past
      * a thing is how it gets missed.
      */
-    suspend fun walk(moves: List<String>, over: Set<String> = emptySet()): Outcome {
+    suspend fun walk(moves: List<String>, over: Set<String> = emptySet(), past: Set<String> = emptySet()): Outcome {
         var made = 0
         val noticed = linkedSetOf<String>()
         fun said(why: String) = if (noticed.isEmpty()) why else "$why Seen lying about: ${noticed.joinToString("; ")}."
@@ -41,7 +41,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             if (move.lowercase() == "forward") {
                 var ready = before
                 if (before != null && doorMovingAhead(before)) {
-                    val (now, why) = untilTheDoorAheadStops(before)
+                    val (now, why) = untilTheDoorAheadStops(before, past)
                     why?.let { return Outcome(said("Stopped after $made of ${moves.size} while the door ahead moved: $it."), now) }
                     ready = now
                 }
@@ -64,7 +64,7 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
             if (move.lowercase() in STEPS && before?.get("at") == after["at"]) {
                 return Outcome(said("Stopped after $made of ${moves.size}: ${wentNowhere(move, after)}."), after)
             }
-            stopFor(before, after)?.let { why -> return Outcome(said("Stopped after $made of ${moves.size}: $why."), after) }
+            stopFor(before, after, past)?.let { why -> return Outcome(said("Stopped after $made of ${moves.size}: $why."), after) }
         }
         return Outcome(said("Walked all ${moves.size}."), observe())
     }
@@ -607,14 +607,14 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
      * stop first: the wait is game time, so anything a step stops for can
      * happen during it.
      */
-    private suspend fun untilTheDoorAheadStops(before: JsonObject): Pair<JsonObject?, String?> {
+    private suspend fun untilTheDoorAheadStops(before: JsonObject, past: Set<String>): Pair<JsonObject?, String?> {
         var waited = 0L
         while (true) {
             wait(POLL)
             waited += POLL
             val now = observe() ?: return null to "the game gave no observation"
             if (now["level"] != before["level"] || now["at"] != before["at"]) return now to "the party were moved"
-            stopFor(before, now)?.let { return now to it }
+            stopFor(before, now, past)?.let { return now to it }
             if (!doorMovingAhead(now) || waited >= MOST_A_DOOR_TAKES) {
                 untilFree()
                 return observe() to null
@@ -632,10 +632,10 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
         return (answer["result"] as? JsonObject)?.get("refused")?.jsonPrimitive?.content
     }
 
-    private fun stopFor(before: JsonObject?, seen: JsonObject): String? {
+    private fun stopFor(before: JsonObject?, seen: JsonObject, past: Set<String>): String? {
         if (seen["dialogue"] != null) return "a dialogue is up"
         if (seen["menu"] != null) return "a menu is open"
-        if (somethingWithin(seen, NEAR_ENOUGH)) return "a monster is in sight"
+        if (monsterToStopFor(seen, NEAR_ENOUGH, past)) return "a monster is in sight"
         badlyHurt(seen)?.let { return "$it is badly hurt" }
         val struck = struckBetween(before, seen)
         if (struck.isNotEmpty()) return "${struck.joinToString()} struck"
@@ -649,10 +649,6 @@ class Playing(private val game: Games.Game, private val map: TheMap, private val
     private fun somethingInFront(seen: JsonObject) = squares(seen).any {
         it["ahead"]!!.jsonPrimitive.int == 1 && it["across"]!!.jsonPrimitive.int == 0 &&
             (it["monsters"] as? JsonArray)?.isNotEmpty() == true
-    }
-
-    private fun somethingWithin(seen: JsonObject, ahead: Int) = squares(seen).any {
-        it["ahead"]!!.jsonPrimitive.int <= ahead && (it["monsters"] as? JsonArray)?.isNotEmpty() == true
     }
 
     private fun summary(why: String, shown: List<String>) =
@@ -730,6 +726,15 @@ internal fun floorAhead(seen: JsonObject): String? =
 private fun seenStraightAhead(seen: JsonObject): JsonObject? =
     (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
         .firstOrNull { it["ahead"]?.jsonPrimitive?.int == 1 && it["across"]?.jsonPrimitive?.int == 0 }
+
+// The first game names its monster pictures in capitals, the second in small letters.
+internal fun monsterToStopFor(seen: JsonObject, ahead: Int, past: Set<String>): Boolean {
+    val friendly = past.map { it.lowercase() }.toSet()
+    return (seen["inSight"] as? JsonArray).orEmpty().map { it.jsonObject }
+        .filter { (it["ahead"]?.jsonPrimitive?.intOrNull ?: Int.MAX_VALUE) <= ahead }
+        .flatMap { (it["monsters"] as? JsonArray).orEmpty() }
+        .any { it.jsonObject["looksLike"]?.jsonPrimitive?.content?.lowercase() !in friendly }
+}
 
 internal fun floorToStopBefore(seen: JsonObject, over: Set<String>): String? =
     floorAhead(seen)?.takeUnless { it in over }

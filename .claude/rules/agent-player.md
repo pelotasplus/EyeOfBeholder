@@ -45,7 +45,8 @@ observation it stopped on.
   forward then names what stands ahead), before a step forward onto a square
   with a picture on its floor (a plate, a pit, a drain — not for things lying
   there, nor a picture passed in `over` as seen to be harmless), when the party
-  change level, a monster comes within two squares, a dialogue or menu comes
+  change level, a monster comes within two squares (not a look passed in
+  `past` as met and friendly), a dialogue or menu comes
   up, or someone is struck. Says what was seen lying about on the way. A
   step forward waits first for a half-open door ahead to finish moving.
 - `step_when_clear` — one step forward onto a square whose floor comes and
