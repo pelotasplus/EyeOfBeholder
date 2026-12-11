@@ -2033,18 +2033,28 @@ data class GameState(
     )
 
     /**
-     * The world with a monster roused, and with it everything standing by
-     * waiting to see whether the party were friendly.
+     * The world with a monster roused, and, when it was one of those standing
+     * by to see whether the party were friendly, every one of them with it.
      *
-     * Swinging at one of a group is swinging at all of them: the pair on level
-     * 5 greet the party together and turn on them together, and hitting either
-     * ends the conversation for both. Anything already fighting, or minding
-     * its own business for a reason of its own, is not touched.
+     * Swinging at one of a group is swinging at all of them, and hitting any
+     * ends the conversation for the lot. A blow at anything else rouses only
+     * what it struck, so a fight beside a waiting group leaves it waiting.
      */
-    fun rousedBy(slot: MonsterSlot) = copy(
-        monsters = monsters.map {
-            if (it.index == slot || it.standingBy) it.takingUpTheHunt() else it
-        },
+    fun rousedBy(slot: MonsterSlot): GameState {
+        val campStruck = monsters.any { it.index == slot && it.standingBy }
+        return copy(
+            monsters = monsters.map {
+                if (it.index == slot || (campStruck && it.standingBy)) it.takingUpTheHunt() else it
+            },
+        )
+    }
+
+    /**
+     * The world with that one monster set on the party, as a scene does it:
+     * whatever stood waiting beside it goes on waiting.
+     */
+    fun setOnTheParty(slot: MonsterSlot) = copy(
+        monsters = monsters.map { if (it.index == slot) it.takingUpTheHunt() else it },
     )
 
     /**

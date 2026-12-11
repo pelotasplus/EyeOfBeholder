@@ -683,7 +683,7 @@ class LevelScriptRunner(
                 // The other bits are still nobody's business, and say so.
                 is SetFlag.MonsterFlag -> state =
                     if (token.bit == SetFlag.MonsterFlag.ROUSED) {
-                        state.rousedBy(token.monsterId)
+                        state.setOnTheParty(token.monsterId)
                     } else {
                         notYet(token, "this monster flag", "the monster is left as it was")
                         state
