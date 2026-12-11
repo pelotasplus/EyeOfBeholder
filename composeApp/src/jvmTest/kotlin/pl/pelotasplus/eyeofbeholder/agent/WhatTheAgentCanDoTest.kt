@@ -239,6 +239,19 @@ class WhatTheAgentCanDoTest {
         assertTrue(again?.startsWith("No hand in the front rank went") == true, "a strike that could do nothing was taken: $again")
     }
 
+    @Test
+    fun `a hand showing what its blow did says it is still recovering`(): Unit = runBlocking {
+        val field = field("LEVEL4.INF", Location(18, 14), Direction.NORTH)
+        assertNull(field.viewModel.setUp(QaSetup.SpawnMonster(looksLike = "wolf", ahead = 1)))
+
+        assertNull(field.viewModel.act(AgentAction.FrontRankStrikes))
+        val hands = field.viewModel.observation()!!.party.take(2).flatMap { it.hands }
+
+        val showing = hands.filter { it.endsWith(")") && "last:" !in it && !it.endsWith("(recovering)") }
+        assertTrue(showing.isNotEmpty(), "no hand showed what its blow did: $hands")
+        assertTrue(showing.all { it.endsWith(", recovering)") }, "a hand showed its blow as if at rest: $hands")
+    }
+
     /**
      * The triangular shelf on the seventh floor, north of 22x12, takes a rock
      * held up to it. Touched with one on the pointer it is the shelf's, not

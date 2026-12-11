@@ -160,7 +160,7 @@ internal fun freshBlows(seen: JsonObject): List<String> =
     (seen["party"] as? JsonArray).orEmpty().map { it.jsonObject }.flatMap { who ->
         (who["hands"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
             .filter { it.endsWith(")") }
-            .map { it.substringAfterLast('(').dropLast(1) }
+            .map { it.substringAfterLast('(').dropLast(1).removeSuffix(STILL_RECOVERING) }
             .filter { "last" !in it && it != "recovering" }
             .map { "${who["name"]!!.jsonPrimitive.content} $it" }
     }
@@ -182,12 +182,14 @@ internal fun blowsSince(before: JsonObject?, after: JsonObject, fired: List<Miss
     return handsOf(after).flatMap { (name, hands) ->
         hands.mapIndexedNotNull { index, hand ->
             val now = shown(hand) ?: return@mapIndexedNotNull null
-            val wasRecovering = shown(earlier[name]?.getOrNull(index).orEmpty())?.startsWith("recovering") == true
+            val then = shown(earlier[name]?.getOrNull(index).orEmpty())
+            val wasRecovering = then?.startsWith("recovering") == true || then?.endsWith(STILL_RECOVERING) == true
             val wasFired = fired.any { it.name == name && it.hand == index }
             when {
                 now.startsWith("recovering, last: ") -> now.removePrefix("recovering, last: ").takeUnless { wasRecovering || wasFired }
                 now == "recovering" || now.startsWith("last: ") -> null
-                else -> now
+                now == then && now.endsWith(STILL_RECOVERING) -> null
+                else -> now.removeSuffix(STILL_RECOVERING)
             }
         }.map { "$name $it" }
     }
@@ -255,7 +257,7 @@ internal fun shotsShown(fired: List<MissileHand>, after: JsonObject): List<Strin
 
 /** The launchers that fired with nothing to shoot, which stay empty for the rest of a fight. */
 internal fun emptiedLaunchers(fired: List<MissileHand>, after: JsonObject): List<MissileHand> =
-    fired.filter { handNow(after, it)?.endsWith("($NO_AMMO)") == true }
+    fired.filter { handNow(after, it)?.substringAfter(" (", "")?.startsWith(NO_AMMO) == true }
 
 private fun handNow(seen: JsonObject, hand: MissileHand): String? =
     (seen["party"] as? JsonArray).orEmpty().map { it.jsonObject }
@@ -264,6 +266,9 @@ private fun handNow(seen: JsonObject, hand: MissileHand): String? =
 
 private val MISSILES = listOf("bow", "sling", "dart")
 private const val NO_AMMO = "NO AMMO"
+
+/** How observe ends a hand's result while the hand is still coming back to rest: "(11, recovering)". */
+private const val STILL_RECOVERING = ", recovering"
 
 /** A hand that shows nothing of its own, or only the `last:` that stays after a blow until the next. */
 private fun idle(hand: String) = hand.substringAfter(" (", "").let { it.isEmpty() || it.startsWith("last: ") }

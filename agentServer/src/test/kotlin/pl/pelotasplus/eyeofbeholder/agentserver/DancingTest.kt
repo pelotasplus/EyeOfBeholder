@@ -155,6 +155,43 @@ class DancingTest {
     }
 
     @Test
+    fun `a result shown while the hand recovers is read as the result`() {
+        val before = seen("""{"party":[{"name":"PERICLES","hands":["talon","Shield"]}]}""")
+        val after = seen("""{"party":[{"name":"PERICLES","hands":["talon (11, recovering)","Shield"]}]}""")
+
+        assertEquals(listOf("PERICLES 11"), freshBlows(after))
+        assertEquals(listOf("PERICLES 11"), blowsSince(before, after))
+    }
+
+    @Test
+    fun `a result still showing from before the strike is not a new blow`() {
+        val before = seen("""{"party":[{"name":"PERICLES","hands":["talon (11, recovering)","sword"]}]}""")
+        val after = seen("""{"party":[{"name":"PERICLES","hands":["talon (11, recovering)","sword (MISS, recovering)"]}]}""")
+
+        assertEquals(listOf("PERICLES MISS"), blowsSince(before, after))
+    }
+
+    @Test
+    fun `a front rank showing results while it recovers is not ready`() {
+        val after = seen(
+            """{"party":[
+                {"name":"STUMPY","hands":["Short sword (8, recovering)","Shield"]},
+                {"name":"PERICLES","hands":["talon (CAN'T REACH, recovering)","Shield"]}
+            ]}""",
+        )
+
+        assertFalse(frontRankReady(after))
+    }
+
+    @Test
+    fun `a result that gives way to its last is not a new blow`() {
+        val before = seen("""{"party":[{"name":"PERICLES","hands":["talon (11, recovering)"]}]}""")
+        val after = seen("""{"party":[{"name":"PERICLES","hands":["talon (recovering, last: 11)"]}]}""")
+
+        assertEquals(emptyList(), blowsSince(before, after))
+    }
+
+    @Test
     fun `a hand whose recovery ended is not a new blow`() {
         val before = seen("""{"party":[{"name":"STUMPY","hands":["Short sword (recovering, last: 11)"]}]}""")
         val after = seen("""{"party":[{"name":"STUMPY","hands":["Short sword (last: 11)"]}]}""")
@@ -230,7 +267,7 @@ class DancingTest {
                 {"slot":0,"name":"STUMPY","hands":["Bow","Axe"],"conditions":[]},
                 {"slot":1,"name":"PERICLES","hands":["Long sword","Shield"],"conditions":[]},
                 {"slot":2,"name":"LAURANN","hands":["Dart (last: 3)","Spellbook"],"conditions":["poisoned"]},
-                {"slot":3,"name":"TAGHOR","hands":["Sling (recovering)","+1 Bow (NO AMMO)"],"conditions":[]},
+                {"slot":3,"name":"TAGHOR","hands":["Sling (recovering)","+1 Bow (NO AMMO, recovering)"],"conditions":[]},
                 {"slot":5,"name":"ANYA","hands":["Bow","Arrow"],"conditions":[]}
             ]}""",
         )
@@ -287,7 +324,7 @@ class DancingTest {
     @Test
     fun `a launcher with nothing to shoot says so, and is not told as loosed`() {
         val anya = MissileHand(5, "ANYA", 0, "Bow")
-        val after = seen("""{"party":[{"slot":5,"name":"ANYA","hands":["Bow (NO AMMO)","empty"]}]}""")
+        val after = seen("""{"party":[{"slot":5,"name":"ANYA","hands":["Bow (NO AMMO, recovering)","empty"]}]}""")
 
         assertEquals(listOf("ANYA NO AMMO"), blowsSince(null, after, fired = listOf(anya)))
         assertEquals(emptyList(), shotsShown(listOf(anya), after))

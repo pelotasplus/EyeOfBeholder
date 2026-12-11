@@ -370,7 +370,8 @@ private fun Champion.seen(slot: Int, world: GameState, names: ItemNames?, types:
         val report = world.reportIn(whose, hand)
         val last = world.lastBlowOf(whose, hand)?.lines?.joinToString(" ")
         when {
-            report != null -> "$held (${report.lines.joinToString(" ")})"
+            // a result shows only while its hand comes back to rest
+            report != null -> "$held (${report.lines.joinToString(" ")}, recovering)"
             world.isRecovering(whose, hand) -> if (last != null) "$held (recovering, last: $last)" else "$held (recovering)"
             last != null -> "$held (last: $last)"
             else -> held
